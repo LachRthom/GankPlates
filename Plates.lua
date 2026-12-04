@@ -237,6 +237,10 @@ function GP.UpdateTarget()
         o.name:SetFont(STANDARD_TEXT_FONT, o.isTarget and GP.db.targetNameFontSize or GP.db.nameFontSize, "OUTLINE")
         GP.UpdateAlpha(o, hasTarget)
     end
+    if GP.UpdateCombo then
+        GP.UpdateCombo()
+        for _, o in pairs(GP.plates) do GP.LayoutCastBar(o) end
+    end
 end
 
 ---------------------------------------------------------------------------

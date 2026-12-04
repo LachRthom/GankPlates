@@ -106,6 +106,123 @@ local function MakeCheck(parent, x, y, label, key, onChange)
 end
 
 ---------------------------------------------------------------------------
+-- Wireframe preview: hover an option to see a sketch of a plate with the
+-- part it changes highlighted in yellow.
+---------------------------------------------------------------------------
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local GREY = { 0.45, 0.45, 0.45 }
+local HILITE = { 1, 0.82, 0 }
+
+-- What each option says and which sketch parts it lights up.
+local TIPS = {
+    nonTargetAlpha     = { "How see-through plates are when they aren't your target.", { "other" } },
+    healthWidth        = { "Width of the health box. The cast box and combo row match it.", { "health", "cast", "combo" } },
+    healthHeight       = { "Height of the health box. Also sizes the % text and markers.", { "health", "mark", "raid" } },
+    castHeight         = { "Height of the cast box, spell icon and Kick icon.", { "cast", "icon", "kick" } },
+    nameFontSize       = { "Name text size on plates that aren't your target.", { "otherName" } },
+    targetNameFontSize = { "Name text size on your target.", { "name" } },
+    castFontSize       = { "Spell name and time-left text in the cast box.", { "cast" } },
+    dimOnlyWithTarget  = { "On: nothing fades until you have a target. Off: plates fade even with no target.", { "other" } },
+    keepListBright     = { "Kill-list mobs never fade, even when they aren't your target.", { "other" } },
+    keepCastersBright  = { "Mobs that are casting never fade, so you don't miss a kick.", { "other" } },
+    showComboPoints    = { "Combo point pips under your target's health box. Shown once you have points.", { "combo" } },
+    showListMarkers    = { "Kill-order marker left of list mobs: #1 Skull, #2 Cross... Only you see it.", { "mark" } },
+    hideBlizzardPlate  = { "Hides Blizzard's own plate art so only these boxes show. /reload to bring it back.", { "health", "cast", "name" } },
+    debugToChat        = { "Prints log lines to chat as they happen. For testing only.", {} },
+}
+
+local preview
+
+local function Box(parent, w, h, x, y, text)
+    local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    b:SetSize(w, h)
+    b:SetPoint("TOPLEFT", x, y)
+    b:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+    if text then
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.text:SetPoint("CENTER")
+        b.text:SetText(text)
+    end
+    return b
+end
+
+local function BuildPreview()
+    preview = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    preview:SetSize(270, 170)
+    preview:SetFrameStrata("TOOLTIP")
+    preview:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    preview:SetBackdropColor(0.05, 0.05, 0.05, 0.95)
+    preview:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+
+    preview.title = preview:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    preview.title:SetPoint("TOPLEFT", 8, -8)
+    preview.desc = preview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    preview.desc:SetPoint("TOPLEFT", 8, -26)
+    preview.desc:SetWidth(254)
+    preview.desc:SetJustifyH("LEFT")
+
+    -- Sketch of your target (left) and another mob (right).
+    local p = {}
+    p.name   = Box(preview, 90, 12, 40, -80, "Target name")
+    p.mark   = Box(preview, 14, 14, 18, -96, "X")
+    p.health = Box(preview, 120, 12, 36, -97, "75%")
+    p.raid   = Box(preview, 12, 12, 160, -97)
+    p.combo  = Box(preview, 120, 5, 36, -111)
+    p.cast   = Box(preview, 120, 12, 36, -118, "Spell        1.3")
+    p.icon   = Box(preview, 12, 12, 22, -118)
+    p.kick   = Box(preview, 12, 12, 158, -118)
+    p.target = Box(preview, 126, 18, 33, -94) -- white target glow
+    p.target:SetBackdropBorderColor(1, 1, 1, 0.5)
+
+    p.other = CreateFrame("Frame", nil, preview)
+    p.other:SetSize(80, 40)
+    p.other:SetPoint("TOPLEFT", 182, -84)
+    p.otherName = Box(p.other, 70, 10, 5, 0, "Other mob")
+    p.otherHealth = Box(p.other, 70, 9, 5, -13, "40%")
+    preview.parts = p
+    preview:Hide()
+end
+
+local function SetPartColor(box, c)
+    box:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+    if box.text then box.text:SetTextColor(c[1], c[2], c[3]) end
+end
+
+local function ShowPreview(owner, label, key)
+    if not preview then BuildPreview() end
+    local tip = TIPS[key]
+    if not tip then return end
+    local p = preview.parts
+    local lit = {}
+    for _, name in ipairs(tip[2]) do lit[name] = true end
+
+    for _, name in ipairs({ "name", "mark", "health", "raid", "combo", "cast", "icon", "kick" }) do
+        SetPartColor(p[name], lit[name] and HILITE or GREY)
+    end
+    SetPartColor(p.otherName, (lit.other or lit.otherName) and HILITE or GREY)
+    SetPartColor(p.otherHealth, lit.other and HILITE or GREY)
+    -- The other mob shows your current opacity, so the slider previews live.
+    p.other:SetAlpha(GP.db.nonTargetAlpha)
+
+    preview.title:SetText(label)
+    preview.desc:SetText(tip[1])
+    preview:ClearAllPoints()
+    preview:SetPoint("TOPLEFT", owner:GetParent(), "TOPRIGHT", 6, select(5, owner:GetPoint(1)) + 10)
+    preview:Show()
+end
+
+local function AttachTip(control, label, key)
+    control:HookScript("OnEnter", function(self) GP.Safe("preview", ShowPreview, self, label, key) end)
+    control:HookScript("OnLeave", function() if preview then preview:Hide() end end)
+    -- Moving a slider updates the live opacity in the sketch.
+    if key == "nonTargetAlpha" then
+        control:HookScript("OnValueChanged", function(self)
+            if preview and preview:IsShown() then preview.parts.other:SetAlpha(GP.db.nonTargetAlpha) end
+        end)
+    end
+end
+
+---------------------------------------------------------------------------
 -- Options window
 ---------------------------------------------------------------------------
 local options
@@ -130,19 +247,23 @@ local num = function(v) return tostring(v) end
 
 local function BuildOptions()
     options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 640, 590, 290)
-    options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.")
+    options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.\nHover an option on the right to see what it changes.")
     MakeButton(options, "Save list", 12, SaveList)
     MakeButton(options, "Close", 128, function() options:Hide() end)
 
     local x, y = 360, -70
     local layout = function() GP.ApplyLayoutAll() end
     local target = function() GP.UpdateTarget() end
-    local function slider(...)
-        table.insert(controls, MakeSlider(options, x, y, ...))
+    local function slider(label, key, ...)
+        local c = MakeSlider(options, x, y, label, key, ...)
+        AttachTip(c, label, key)
+        table.insert(controls, c)
         y = y - 42
     end
-    local function check(...)
-        table.insert(controls, MakeCheck(options, x - 4, y, ...))
+    local function check(label, key, ...)
+        local c = MakeCheck(options, x - 4, y, label, key, ...)
+        AttachTip(c, label, key)
+        table.insert(controls, c)
         y = y - 26
     end
 
@@ -157,6 +278,7 @@ local function BuildOptions()
     check("Only dim when I have a target", "dimOnlyWithTarget", target)
     check("Never dim kill-list mobs", "keepListBright", target)
     check("Never dim casting mobs", "keepCastersBright", target)
+    check("Combo points on target", "showComboPoints", target)
     check("Kill-order markers (only you see them)", "showListMarkers", function() GP.RematchAll() end)
     check("Hide Blizzard plate (/reload to undo)", "hideBlizzardPlate")
     check("Debug log to chat", "debugToChat")

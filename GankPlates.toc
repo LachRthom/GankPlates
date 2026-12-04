@@ -2,11 +2,12 @@
 ## Title: GankPlates
 ## Notes: Clear names, clear casts, kick tracking and auto markers for a kill list.
 ## Author: Lachlan
-## Version: 0.3.0
+## Version: 0.4.0
 ## SavedVariables: GankPlatesDB, GankPlatesLog
 
 Core.lua
 Plates.lua
 CastBar.lua
+Combo.lua
 Markers.lua
 UI.lua

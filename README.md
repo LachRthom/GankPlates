@@ -13,6 +13,7 @@ It hides Blizzard's plate art and draws simple flat boxes instead. Clicking a pl
 - **Kill list**: list mobs get a red border, red name and their kill-order number.
 - **Kill-order markers**: list mobs show a marker left of the health box in kill order (#1 Skull, #2 Cross, #3 Square...). Drawn by the addon, so only you see them. WoW Forever blocks addons from placing real raid markers.
 - **Real raid markers**: if someone in your group places one, it shows right of the health box.
+- **Combo points**: pips under your target's health box, shown once you have points. The cast box moves down to make room.
 - **Cast bar**: flat box under the health box, spell name left, time left right, coloured by kick state (see below).
 - **Kick icon**: small Kick icon with a cooldown swipe next to the cast bar while Kick is on cooldown.
 - **GP Target macro**: targets the highest list mob in range. Created and updated when you save the list (out of combat only).
@@ -33,7 +34,7 @@ It hides Blizzard's plate art and draws simple flat boxes instead. Clicking a pl
 
 | Command | What it does |
 |---|---|
-| `/gp` | Opens options: kill list, opacity, sizes, tick boxes |
+| `/gp` | Opens options: kill list, opacity, sizes, tick boxes. Hover an option for a sketch of what it changes |
 | `/gp log` | Opens the log window |
 | `/gp debug` | Prints log lines to chat as they happen (on/off) |
 | `/gp clearlog` | Empties the log |

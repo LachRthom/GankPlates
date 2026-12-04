@@ -70,8 +70,10 @@ end
 function GP.LayoutCastBar(o)
     local db, bar = GP.db, o.cast
     bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", o.health, "BOTTOMLEFT", 0, -2)
-    bar:SetPoint("TOPRIGHT", o.health, "BOTTOMRIGHT", 0, -2)
+    -- Sits under the combo point row when your target has one showing.
+    local y = -2 - (GP.ComboShownOn and GP.ComboShownOn(o) and GP.COMBO_SPACE or 0)
+    bar:SetPoint("TOPLEFT", o.health, "BOTTOMLEFT", 0, y)
+    bar:SetPoint("TOPRIGHT", o.health, "BOTTOMRIGHT", 0, y)
     bar:SetHeight(db.castHeight)
     bar.icon:SetSize(db.castHeight, db.castHeight)
     bar.kick:SetSize(db.castHeight, db.castHeight)

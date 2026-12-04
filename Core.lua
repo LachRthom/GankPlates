@@ -1,12 +1,13 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.3.0"
+GP.version = "0.4.0"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
     mobList = {},                 -- mob names or NPC IDs, kill order first
     markers = { 8, 7, 6, 5, 4, 3, 2, 1 }, -- kill order: Skull, Cross, Square, Moon, Triangle, Diamond, Circle, Star
-    showListMarkers = true,       -- draw kill-order markers on list mobs (only you see them)
+    showListMarkers = true,
+    showComboPoints = true,       -- combo point pips under your target's health box       -- draw kill-order markers on list mobs (only you see them)
     hideBlizzardPlate = true,     -- hide Blizzard's plate art, we draw our own
     kickSpellID = 1768,           -- Kick on WoW Forever (found by name at login if possible)
     healthWidth = 140,
