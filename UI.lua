@@ -157,7 +157,7 @@ local function BuildOptions()
     check("Only dim when I have a target", "dimOnlyWithTarget", target)
     check("Never dim kill-list mobs", "keepListBright", target)
     check("Never dim casting mobs", "keepCastersBright", target)
-    check("Auto raid markers", "autoMark")
+    check("Kill-order markers (only you see them)", "showListMarkers", function() GP.RematchAll() end)
     check("Hide Blizzard plate (/reload to undo)", "hideBlizzardPlate")
     check("Debug log to chat", "debugToChat")
 end

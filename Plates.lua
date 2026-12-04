@@ -82,19 +82,25 @@ local function GetOverlay(plate)
     o.health.pct:SetPoint("CENTER")
     o.anchor = o.health
 
-    -- Name under the health box
+    -- Name above the health box
     o.name = o:CreateFontString(nil, "OVERLAY")
-    o.name:SetPoint("TOP", o.health, "BOTTOM", 0, -2)
+    o.name:SetPoint("BOTTOM", o.health, "TOP", 0, 3)
 
-    -- Kill order number, left of the health box
+    -- Kill-order marker (drawn by us, only you see it), left of the health box
+    o.mark = o:CreateTexture(nil, "OVERLAY")
+    o.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    o.mark:SetPoint("RIGHT", o.health, "LEFT", -4, 0)
+    o.mark:Hide()
+
+    -- Kill-order number, used when there are more list mobs than markers
     o.prio = o:CreateFontString(nil, "OVERLAY")
     o.prio:SetPoint("RIGHT", o.health, "LEFT", -4, 0)
     o.prio:SetTextColor(1, 0.82, 0)
 
-    -- Raid marker above the health box
+    -- Real raid marker (placed by someone in your group), right of the health box
     o.raid = o:CreateTexture(nil, "OVERLAY")
     o.raid:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
-    o.raid:SetPoint("BOTTOM", o.health, "TOP", 0, 3)
+    o.raid:SetPoint("LEFT", o.health, "RIGHT", 4, 0)
     o.raid:Hide()
 
     o.listBorder = MakeBorder(o, o.health, 2, 2, GP.colors.listBorder)
@@ -113,6 +119,7 @@ function GP.ApplyLayout(o)
     o.health.pct:SetFont(STANDARD_TEXT_FONT, math.max(8, db.healthHeight - 2), "OUTLINE")
     o.prio:SetFont(STANDARD_TEXT_FONT, db.nameFontSize + 3, "THICKOUTLINE")
     o.raid:SetSize(db.healthHeight + 6, db.healthHeight + 6)
+    o.mark:SetSize(db.healthHeight + 10, db.healthHeight + 10)
     o.name:SetFont(STANDARD_TEXT_FONT, o.isTarget and db.targetNameFontSize or db.nameFontSize, "OUTLINE")
     GP.LayoutCastBar(o)
 end
@@ -195,13 +202,12 @@ end
 function GP.UpdateListVisuals(o)
     if o.listIndex then
         o.listBorder:Show()
-        o.prio:SetText(o.listIndex)
         o.name:SetTextColor(unpack(GP.colors.listName))
     else
         o.listBorder:Hide()
-        o.prio:SetText("")
         o.name:SetTextColor(1, 1, 1)
     end
+    GP.UpdateListMarker(o)
 end
 
 function GP.RematchAll()
@@ -210,7 +216,6 @@ function GP.RematchAll()
         GP.UpdateListVisuals(o)
     end
     GP.UpdateTarget()
-    GP.QueueMarking()
 end
 
 -- Works out the opacity for one plate.
@@ -271,7 +276,6 @@ local function OnPlateAdded(unit)
 
     GP.CastCheckExisting(o)
     GP.UpdateTarget()
-    GP.QueueMarking()
 end
 
 local function OnPlateRemoved(unit)

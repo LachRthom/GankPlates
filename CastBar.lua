@@ -287,10 +287,26 @@ end
 
 GP.On("SPELL_UPDATE_COOLDOWN", ReadKick)
 
-GP.OnInit(function()
+-- Finds Kick's spell ID by name, so a different ID on this client doesn't matter.
+local function DetectKick()
+    local ok, info = pcall(C_Spell.GetSpellInfo, "Kick")
+    if ok and info and info.spellID and not GP.IsSecret(info.spellID) then
+        if GP.db.kickSpellID ~= info.spellID then
+            GP.Log("INFO", "kick:detected", info.spellID)
+        end
+        GP.db.kickSpellID = info.spellID
+    elseif GP.db.kickSpellID == 1766 then
+        GP.db.kickSpellID = 1768 -- old default from 0.1/0.2
+    end
     if C_SpellBook and C_SpellBook.IsSpellKnown and not C_SpellBook.IsSpellKnown(GP.db.kickSpellID) then
         GP.Log("WARN", "kick:spellNotKnown", GP.db.kickSpellID)
     end
+end
+
+GP.On("SPELLS_CHANGED", DetectKick)
+
+GP.OnInit(function()
+    DetectKick()
     -- Re-check range and kick state 5 times a second for bars that are casting.
     C_Timer.NewTicker(0.2, function()
         GP.Safe("ticker", function()

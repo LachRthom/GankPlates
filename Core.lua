@@ -1,14 +1,14 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.2.0"
+GP.version = "0.3.0"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
     mobList = {},                 -- mob names or NPC IDs, kill order first
-    markers = { 8, 7, 6, 5, 4 },  -- Skull, Cross, Square, Moon, Triangle
-    autoMark = true,
+    markers = { 8, 7, 6, 5, 4, 3, 2, 1 }, -- kill order: Skull, Cross, Square, Moon, Triangle, Diamond, Circle, Star
+    showListMarkers = true,       -- draw kill-order markers on list mobs (only you see them)
     hideBlizzardPlate = true,     -- hide Blizzard's plate art, we draw our own
-    kickSpellID = 1766,           -- Kick
+    kickSpellID = 1768,           -- Kick on WoW Forever (found by name at login if possible)
     healthWidth = 140,
     healthHeight = 12,
     castHeight = 14,
@@ -189,11 +189,12 @@ SlashCmdList.GANKPLATES = function(input)
         say("log cleared")
     elseif cmd == "mark" then
         if arg == "on" or arg == "off" then
-            GP.db.autoMark = (arg == "on")
+            GP.db.showListMarkers = (arg == "on")
         else
-            GP.db.autoMark = not GP.db.autoMark
+            GP.db.showListMarkers = not GP.db.showListMarkers
         end
-        say("auto markers: " .. (GP.db.autoMark and "ON" or "OFF"))
+        GP.RematchAll()
+        say("kill-order markers: " .. (GP.db.showListMarkers and "ON" or "OFF"))
     else
         say("commands: /gp (mob list), /gp log, /gp debug, /gp clearlog, /gp mark on|off")
     end
