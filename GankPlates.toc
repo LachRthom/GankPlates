@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: GankPlates
+## Notes: Clear names, clear casts, kick tracking and auto markers for a kill list.
+## Author: Lachlan
+## Version: 0.1.0
+## SavedVariables: GankPlatesDB, GankPlatesLog
+
+Core.lua
+Plates.lua
+CastBar.lua
+Markers.lua
+UI.lua
