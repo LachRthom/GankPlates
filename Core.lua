@@ -1,20 +1,24 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.1.0"
+GP.version = "0.2.0"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
     mobList = {},                 -- mob names or NPC IDs, kill order first
     markers = { 8, 7, 6, 5, 4 },  -- Skull, Cross, Square, Moon, Triangle
     autoMark = true,
-    hideBlizzardName = true,
-    hideBlizzardCastBar = true,
+    hideBlizzardPlate = true,     -- hide Blizzard's plate art, we draw our own
     kickSpellID = 1766,           -- Kick
-    nameFontSize = 14,
-    targetNameFontSize = 18,
-    castFontSize = 13,
-    castBarWidth = 170,
-    castBarHeight = 18,
+    healthWidth = 140,
+    healthHeight = 12,
+    castHeight = 14,
+    nameFontSize = 11,
+    targetNameFontSize = 13,
+    castFontSize = 10,
+    nonTargetAlpha = 0.5,         -- opacity of plates that aren't your target
+    dimOnlyWithTarget = true,     -- no target = nothing dimmed
+    keepListBright = true,        -- kill-list mobs never dimmed
+    keepCastersBright = false,    -- casting mobs never dimmed
     debugToChat = false,
 }
 
@@ -22,6 +26,9 @@ local defaults = {
 GP.colors = {
     kickable    = { 1.00, 0.82, 0.00 }, -- yellow: can kick
     important   = { 1.00, 0.15, 0.15 }, -- red: list mob or Blizzard "important" cast
+    hostile     = { 0.85, 0.20, 0.20 }, -- health bar: enemy
+    neutral     = { 0.85, 0.80, 0.20 }, -- health bar: neutral
+    healthBg    = { 0.08, 0.08, 0.08 },
     kickCD      = { 0.60, 0.30, 0.90 }, -- purple: your kick is on cooldown
     readyInTime = { 1.00, 0.50, 0.00 }, -- orange: kick will be back before the cast ends
     outOfRange  = { 0.20, 0.55, 1.00 }, -- blue: too far away to kick

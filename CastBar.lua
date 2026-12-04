@@ -1,34 +1,58 @@
--- CastBar: big cast bar under each enemy plate, coloured by kick state.
+-- CastBar: flat cast box under each enemy health box, coloured by kick state.
+-- Spell name on the left, time left on the right, spell icon outside left.
 local ADDON, GP = ...
 
-local TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
 local kickOnCD = false
 local kickCDEnd -- time kick is ready again, only when the game lets us read it
 
+-- Time-left text, updated 10 times a second.
+local function UpdateTimeText(bar, elapsed)
+    if bar.manual then bar.manual(bar) end -- fallback bar movement (no timer object)
+    bar.sinceText = (bar.sinceText or 0) + elapsed
+    if bar.sinceText < 0.1 then return end
+    bar.sinceText = 0
+    if bar.duration and bar.duration.GetRemainingDuration and not bar.timeBroken then
+        local ok = pcall(function()
+            bar.time:SetFormattedText("%.1f", bar.duration:GetRemainingDuration())
+        end)
+        if not ok then
+            bar.timeBroken = true -- stop trying, log once
+            GP.Log("WARN", "cast:timeTextFailed")
+            bar.time:SetText("")
+        end
+    elseif bar.endTime then
+        bar.time:SetFormattedText("%.1f", math.max(0, bar.endTime - GetTime()))
+    else
+        bar.time:SetText("")
+    end
+end
+
 function GP.CreateCastBar(o)
-    local db = GP.db
     local bar = CreateFrame("StatusBar", nil, o)
-    bar:SetSize(db.castBarWidth, db.castBarHeight)
-    bar:SetPoint("TOP", o.anchor, "BOTTOM", 0, -3)
-    bar:SetStatusBarTexture(TEXTURE)
+    bar:SetStatusBarTexture(WHITE)
+    bar:SetFrameLevel(o.health:GetFrameLevel() + 2) -- covers the name while casting
 
     bar.bg = bar:CreateTexture(nil, "BACKGROUND")
     bar.bg:SetAllPoints()
-    bar.bg:SetColorTexture(0, 0, 0, 0.75)
+    bar.bg:SetColorTexture(0.08, 0.08, 0.08, 0.9)
+    GP.AddOutline(bar)
 
     bar.icon = bar:CreateTexture(nil, "OVERLAY")
-    bar.icon:SetSize(db.castBarHeight, db.castBarHeight)
     bar.icon:SetPoint("RIGHT", bar, "LEFT", -2, 0)
+    bar.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     bar.text = bar:CreateFontString(nil, "OVERLAY")
-    bar.text:SetFont(STANDARD_TEXT_FONT, db.castFontSize, "OUTLINE")
-    bar.text:SetPoint("CENTER")
-    bar.text:SetWidth(db.castBarWidth - 4)
+    bar.text:SetPoint("LEFT", 3, 0)
+    bar.text:SetJustifyH("LEFT")
     bar.text:SetWordWrap(false)
+
+    bar.time = bar:CreateFontString(nil, "OVERLAY")
+    bar.time:SetPoint("RIGHT", -3, 0)
+    bar.time:SetJustifyH("RIGHT")
 
     -- Small kick icon with cooldown swipe, shown while kick is on cooldown.
     bar.kick = CreateFrame("Frame", nil, bar)
-    bar.kick:SetSize(db.castBarHeight, db.castBarHeight)
     bar.kick:SetPoint("LEFT", bar, "RIGHT", 2, 0)
     bar.kick.tex = bar.kick:CreateTexture(nil, "ARTWORK")
     bar.kick.tex:SetAllPoints()
@@ -36,9 +60,24 @@ function GP.CreateCastBar(o)
     bar.kick.cd:SetAllPoints()
     bar.kick:Hide()
 
+    bar:SetScript("OnUpdate", UpdateTimeText)
     bar.token = 0
     bar:Hide()
     o.cast = bar
+end
+
+-- Sizes from settings (cast box is as wide as the health box).
+function GP.LayoutCastBar(o)
+    local db, bar = GP.db, o.cast
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", o.health, "BOTTOMLEFT", 0, -2)
+    bar:SetPoint("TOPRIGHT", o.health, "BOTTOMRIGHT", 0, -2)
+    bar:SetHeight(db.castHeight)
+    bar.icon:SetSize(db.castHeight, db.castHeight)
+    bar.kick:SetSize(db.castHeight, db.castHeight)
+    bar.text:SetFont(STANDARD_TEXT_FONT, db.castFontSize, "OUTLINE")
+    bar.time:SetFont(STANDARD_TEXT_FONT, db.castFontSize, "OUTLINE")
+    bar.text:SetWidth(db.healthWidth - 34)
 end
 
 -- Picks the bar colour. Order: yellow base -> red if list/important ->
@@ -128,17 +167,20 @@ function GP.CastStart(o, isChannel)
     if isChannel and UnitChannelDuration then duration = UnitChannelDuration(unit)
     elseif not isChannel and UnitCastingDuration then duration = UnitCastingDuration(unit) end
 
-    bar:SetScript("OnUpdate", nil)
+    bar.duration = nil
+    bar.manual = nil
+    bar.timeBroken = nil
     if type(duration) ~= "nil" and bar.SetTimerDuration then
+        bar.duration = duration
         bar:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate,
             isChannel and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime)
     elseif not GP.IsSecret(startMS) and not GP.IsSecret(endMS) and startMS and endMS then
         local s, e = startMS / 1000, endMS / 1000
         bar:SetMinMaxValues(s, e)
-        bar:SetScript("OnUpdate", function(self)
+        bar.manual = function(self)
             local now = GetTime()
             self:SetValue(isChannel and (s + e - now) or now)
-        end)
+        end
     else
         GP.Log("WARN", "cast:noTimer")
         bar:SetMinMaxValues(0, 1)
@@ -152,21 +194,16 @@ function GP.CastStart(o, isChannel)
     UpdateKickIcon(bar)
     bar:Show()
 
-    -- Keep Blizzard's cast bar hidden.
-    if GP.db.hideBlizzardCastBar then
-        GP.Safe("hideBlizzardCastBar", function()
-            local cb = o.plate.UnitFrame and o.plate.UnitFrame.castBar
-            if cb then cb:SetAlpha(0) end
-        end)
-    end
+    GP.UpdateAlpha(o, UnitExists("target"))
 end
 
 function GP.CastStop(o)
     local bar = o.cast
     if not bar then return end
     bar.casting = false
-    bar:SetScript("OnUpdate", nil)
+    bar.manual = nil
     bar:Hide()
+    if o.unit then GP.UpdateAlpha(o, UnitExists("target")) end
 end
 
 -- Shows "INTERRUPTED" briefly, then hides.
@@ -174,7 +211,10 @@ local function CastInterrupted(o)
     local bar = o.cast
     if not bar.casting then return end
     bar.casting = false
-    bar:SetScript("OnUpdate", nil)
+    bar.manual = nil
+    bar.duration = nil
+    bar.endTime = nil
+    bar.time:SetText("")
     bar.text:SetText("INTERRUPTED")
     bar:GetStatusBarTexture():SetVertexColor(0.1, 0.9, 0.1)
     local token = bar.token

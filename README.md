@@ -2,15 +2,17 @@
 
 Small nameplate add-on for WoW Forever (interface 16001). Built for a rogue whose job is to kill a list of mobs fast and kick their casts.
 
-It sits on top of Blizzard's own nameplates. Blizzard still draws the health bars.
+It hides Blizzard's plate art and draws simple flat boxes instead. Clicking a plate to target still works.
 
 ## Features
 
-- **Clear names**: big outlined name above each enemy plate. Your target's name is bigger.
+- **Simple plates**: flat health box with health %, name underneath, raid marker above.
+- **Clear names**: outlined name under the health box. Your target's name is bigger.
+- **Dimming**: plates that aren't your target fade to a set opacity (slider in `/gp`).
 - **Target glow**: white border around your current target.
 - **Kill list**: list mobs get a red border, red name and their kill-order number.
 - **Auto markers**: list mobs get raid markers in kill order (Skull, Cross, Square, Moon, Triangle) when their plates appear. Existing markers are never replaced.
-- **Cast bar**: large bar with the spell name, coloured by kick state (see below).
+- **Cast bar**: flat box under the health box, spell name left, time left right, coloured by kick state (see below).
 - **Kick icon**: small Kick icon with a cooldown swipe next to the cast bar while Kick is on cooldown.
 - **GP Target macro**: targets the highest list mob in range. Created and updated when you save the list (out of combat only).
 
@@ -30,7 +32,7 @@ It sits on top of Blizzard's own nameplates. Blizzard still draws the health bar
 
 | Command | What it does |
 |---|---|
-| `/gp` | Opens the kill list window |
+| `/gp` | Opens options: kill list, opacity, sizes, tick boxes |
 | `/gp log` | Opens the log window |
 | `/gp debug` | Prints log lines to chat as they happen (on/off) |
 | `/gp clearlog` | Empties the log |

@@ -1,4 +1,5 @@
--- Plates: our overlay on each enemy nameplate (name, list border, target glow).
+-- Plates: our own simple plate on each enemy (health box, name, raid marker,
+-- list border, target glow, dimming). Blizzard's plate art is hidden.
 local ADDON, GP = ...
 
 GP.plates = {}      -- unit token ("nameplate3") -> our overlay frame
@@ -6,7 +7,9 @@ GP.listLookup = {}  -- lower-case name or NPC ID -> position in the kill list
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- Rebuilds the name/ID lookup from the saved kill list.
+---------------------------------------------------------------------------
+-- Kill list matching
+---------------------------------------------------------------------------
 function GP.RebuildLookup()
     wipe(GP.listLookup)
     for i, entry in ipairs(GP.db.mobList) do
@@ -20,8 +23,7 @@ function GP.RebuildLookup()
     end
 end
 
--- Finds the mob's position in the kill list, by name first, then NPC ID.
--- Returns nil when it isn't on the list or the game hides the info.
+-- Position in the kill list by name, then NPC ID. Nil if not listed or hidden.
 function GP.MatchList(unit, name)
     if type(name) ~= "nil" and not GP.IsSecret(name) then
         local idx = GP.listLookup[name:lower()]
@@ -37,7 +39,20 @@ function GP.MatchList(unit, name)
     return nil
 end
 
--- A plain square border made of a backdrop edge.
+---------------------------------------------------------------------------
+-- Building blocks
+---------------------------------------------------------------------------
+-- 1 pixel black outline around a frame.
+function GP.AddOutline(frame)
+    local b = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    b:SetPoint("TOPLEFT", -1, 1)
+    b:SetPoint("BOTTOMRIGHT", 1, -1)
+    b:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+    b:SetBackdropBorderColor(0, 0, 0, 1)
+    b:SetFrameLevel(frame:GetFrameLevel())
+    return b
+end
+
 local function MakeBorder(parent, anchor, size, gap, color)
     local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     b:SetPoint("TOPLEFT", anchor, "TOPLEFT", -gap, gap)
@@ -48,58 +63,135 @@ local function MakeBorder(parent, anchor, size, gap, color)
     return b
 end
 
--- Blizzard's health bar on the plate, if the game lets us see it.
-local function HealthBar(plate)
-    local ok, hb = pcall(function() return plate.UnitFrame and plate.UnitFrame.healthBar end)
-    if ok and hb then return hb end
-    GP.Log("WARN", "plate:noHealthBar")
-    return plate
-end
-
 local function GetOverlay(plate)
     if plate.GankPlates then return plate.GankPlates end
-    local db = GP.db
     local o = CreateFrame("Frame", nil, plate)
     o:SetAllPoints(plate)
     o:SetFrameLevel(plate:GetFrameLevel() + 10)
     o.plate = plate
-    o.anchor = HealthBar(plate)
 
+    -- Health box
+    o.health = CreateFrame("StatusBar", nil, o)
+    o.health:SetPoint("CENTER", o, "CENTER", 0, 0)
+    o.health:SetStatusBarTexture(WHITE)
+    o.health.bg = o.health:CreateTexture(nil, "BACKGROUND")
+    o.health.bg:SetAllPoints()
+    o.health.bg:SetColorTexture(unpack(GP.colors.healthBg))
+    GP.AddOutline(o.health)
+    o.health.pct = o.health:CreateFontString(nil, "OVERLAY")
+    o.health.pct:SetPoint("CENTER")
+    o.anchor = o.health
+
+    -- Name under the health box
     o.name = o:CreateFontString(nil, "OVERLAY")
-    o.name:SetFont(STANDARD_TEXT_FONT, db.nameFontSize, "THICKOUTLINE")
-    o.name:SetPoint("BOTTOM", o.anchor, "TOP", 0, 4)
+    o.name:SetPoint("TOP", o.health, "BOTTOM", 0, -2)
 
+    -- Kill order number, left of the health box
     o.prio = o:CreateFontString(nil, "OVERLAY")
-    o.prio:SetFont(STANDARD_TEXT_FONT, db.nameFontSize + 2, "THICKOUTLINE")
-    o.prio:SetPoint("RIGHT", o.name, "LEFT", -4, 0)
+    o.prio:SetPoint("RIGHT", o.health, "LEFT", -4, 0)
     o.prio:SetTextColor(1, 0.82, 0)
 
-    o.listBorder = MakeBorder(o, o.anchor, 3, 3, GP.colors.listBorder)
-    o.targetGlow = MakeBorder(o, o.anchor, 2, 7, GP.colors.targetGlow)
+    -- Raid marker above the health box
+    o.raid = o:CreateTexture(nil, "OVERLAY")
+    o.raid:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    o.raid:SetPoint("BOTTOM", o.health, "TOP", 0, 3)
+    o.raid:Hide()
+
+    o.listBorder = MakeBorder(o, o.health, 2, 2, GP.colors.listBorder)
+    o.targetGlow = MakeBorder(o, o.health, 2, 5, GP.colors.targetGlow)
 
     GP.CreateCastBar(o)
-
-    -- Keep Blizzard's own name and cast bar hidden whenever they show.
-    GP.Safe("hookBlizzard", function()
-        local uf = plate.UnitFrame
-        if uf and uf.castBar then
-            uf.castBar:HookScript("OnShow", function(self)
-                if GP.db.hideBlizzardCastBar then self:SetAlpha(0) end
-            end)
-        end
-    end)
-
     plate.GankPlates = o
+    GP.ApplyLayout(o)
     return o
 end
 
-local function HideBlizzardName(plate)
-    if not GP.db.hideBlizzardName then return end
-    GP.Safe("hideBlizzardName", function()
-        if plate.UnitFrame and plate.UnitFrame.name then plate.UnitFrame.name:SetAlpha(0) end
+-- Sizes and fonts from settings. Called on create and when sliders move.
+function GP.ApplyLayout(o)
+    local db = GP.db
+    o.health:SetSize(db.healthWidth, db.healthHeight)
+    o.health.pct:SetFont(STANDARD_TEXT_FONT, math.max(8, db.healthHeight - 2), "OUTLINE")
+    o.prio:SetFont(STANDARD_TEXT_FONT, db.nameFontSize + 3, "THICKOUTLINE")
+    o.raid:SetSize(db.healthHeight + 6, db.healthHeight + 6)
+    o.name:SetFont(STANDARD_TEXT_FONT, o.isTarget and db.targetNameFontSize or db.nameFontSize, "OUTLINE")
+    GP.LayoutCastBar(o)
+end
+
+function GP.ApplyLayoutAll()
+    for _, o in pairs(GP.plates) do GP.ApplyLayout(o) end
+    GP.UpdateTarget()
+end
+
+---------------------------------------------------------------------------
+-- Hide Blizzard's plate art (health bar, name, cast bar, marker).
+-- Clicking the plate to target still works.
+---------------------------------------------------------------------------
+local function HideBlizzard(plate)
+    if not GP.db.hideBlizzardPlate then return end
+    GP.Safe("hideBlizzardPlate", function()
+        local uf = plate.UnitFrame
+        if not uf then
+            GP.Log("WARN", "plate:noBlizzardUnitFrame")
+            return
+        end
+        uf:SetAlpha(0)
+        if not uf.GankPlatesHooked then
+            uf.GankPlatesHooked = true
+            -- If Blizzard sets it visible again, put it back to invisible.
+            hooksecurefunc(uf, "SetAlpha", function(self, a)
+                if self.GankPlatesLock or not GP.db.hideBlizzardPlate then return end
+                if GP.IsSecret(a) or a > 0 then
+                    self.GankPlatesLock = true
+                    self:SetAlpha(0)
+                    self.GankPlatesLock = false
+                end
+            end)
+        end
     end)
 end
 
+---------------------------------------------------------------------------
+-- Health
+---------------------------------------------------------------------------
+function GP.UpdateHealth(o)
+    local unit = o.unit
+    local hp, maxHp = UnitHealth(unit), UnitHealthMax(unit)
+    GP.Probe("health", hp)
+    o.health:SetMinMaxValues(0, maxHp)
+    o.health:SetValue(hp)
+
+    if UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100 then
+        o.health.pct:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+    elseif not GP.IsSecret(hp) and not GP.IsSecret(maxHp) and maxHp and maxHp > 0 then
+        o.health.pct:SetFormattedText("%.0f%%", hp / maxHp * 100)
+    else
+        o.health.pct:SetText("")
+    end
+end
+
+local function UpdateHealthColor(o)
+    local c = GP.colors
+    local isEnemy = UnitIsEnemy("player", o.unit)
+    local r, g, b = GP.PickColor(isEnemy, c.hostile, c.neutral)
+    o.health:GetStatusBarTexture():SetVertexColor(r, g, b)
+end
+
+---------------------------------------------------------------------------
+-- Raid marker
+---------------------------------------------------------------------------
+function GP.UpdateRaidIcon(o)
+    local idx = GetRaidTargetIndex(o.unit)
+    if type(idx) == "nil" then
+        o.raid:Hide()
+        return
+    end
+    SetRaidTargetIconTexture(o.raid, idx) -- works with hidden values too
+    o.raid:Show()
+end
+
+---------------------------------------------------------------------------
+-- List visuals, target glow, dimming
+---------------------------------------------------------------------------
 function GP.UpdateListVisuals(o)
     if o.listIndex then
         o.listBorder:Show()
@@ -112,24 +204,39 @@ function GP.UpdateListVisuals(o)
     end
 end
 
--- Re-checks every visible plate against the list (after the list is saved).
 function GP.RematchAll()
     for unit, o in pairs(GP.plates) do
         o.listIndex = GP.MatchList(unit, UnitName(unit))
         GP.UpdateListVisuals(o)
     end
+    GP.UpdateTarget()
     GP.QueueMarking()
+end
+
+-- Works out the opacity for one plate.
+function GP.UpdateAlpha(o, hasTarget)
+    local db = GP.db
+    local bright = o.isTarget
+        or (db.dimOnlyWithTarget and not hasTarget)
+        or (db.keepListBright and o.listIndex)
+        or (db.keepCastersBright and o.cast and o.cast.casting)
+    o:SetAlpha(bright and 1 or db.nonTargetAlpha)
 end
 
 function GP.UpdateTarget()
     local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
+    local hasTarget = targetPlate ~= nil
     for _, o in pairs(GP.plates) do
-        local isTarget = targetPlate ~= nil and o.plate == targetPlate
-        o.targetGlow:SetShown(isTarget)
-        o.name:SetFont(STANDARD_TEXT_FONT, isTarget and GP.db.targetNameFontSize or GP.db.nameFontSize, "THICKOUTLINE")
+        o.isTarget = hasTarget and o.plate == targetPlate
+        o.targetGlow:SetShown(o.isTarget)
+        o.name:SetFont(STANDARD_TEXT_FONT, o.isTarget and GP.db.targetNameFontSize or GP.db.nameFontSize, "OUTLINE")
+        GP.UpdateAlpha(o, hasTarget)
     end
 end
 
+---------------------------------------------------------------------------
+-- Plate events
+---------------------------------------------------------------------------
 local function OnPlateAdded(unit)
     if not GP.db then return end
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
@@ -149,18 +256,21 @@ local function OnPlateAdded(unit)
     local o = GetOverlay(plate)
     o.unit = unit
     GP.plates[unit] = o
+    HideBlizzard(plate)
 
     local name = UnitName(unit)
     GP.Probe("name", name)
     o.name:SetText(name) -- hidden names can still be displayed
-    HideBlizzardName(plate)
 
     o.listIndex = GP.MatchList(unit, name)
     GP.UpdateListVisuals(o)
+    GP.Safe("health", GP.UpdateHealth, o)
+    GP.Safe("healthColor", UpdateHealthColor, o)
+    GP.Safe("raidIcon", GP.UpdateRaidIcon, o)
     o:Show()
 
-    GP.UpdateTarget()
     GP.CastCheckExisting(o)
+    GP.UpdateTarget()
     GP.QueueMarking()
 end
 
@@ -171,24 +281,27 @@ local function OnPlateRemoved(unit)
     GP.CastStop(o)
     o.unit = nil
     o.listIndex = nil
+    o.isTarget = nil
     o:Hide()
+end
+
+local function forPlate(fn)
+    return function(unit)
+        local o = GP.plates[unit]
+        if o then fn(o) end
+    end
 end
 
 GP.On("NAME_PLATE_UNIT_ADDED", OnPlateAdded)
 GP.On("NAME_PLATE_UNIT_REMOVED", OnPlateRemoved)
 GP.On("PLAYER_TARGET_CHANGED", function() GP.UpdateTarget() end)
+GP.On("UNIT_HEALTH", forPlate(GP.UpdateHealth))
+GP.On("UNIT_MAXHEALTH", forPlate(GP.UpdateHealth))
+GP.On("UNIT_FACTION", forPlate(UpdateHealthColor))
+GP.On("RAID_TARGET_UPDATE", function()
+    for _, o in pairs(GP.plates) do GP.Safe("raidIcon", GP.UpdateRaidIcon, o) end
+end)
 
 GP.OnInit(function()
     GP.RebuildLookup()
-    -- Blizzard re-shows plate names on some updates; hide them again after.
-    if CompactUnitFrame_UpdateName then
-        hooksecurefunc("CompactUnitFrame_UpdateName", function(frame)
-            if GP.db.hideBlizzardName and frame and frame.name and frame:GetParent()
-                and frame:GetParent().GankPlates then
-                frame.name:SetAlpha(0)
-            end
-        end)
-    else
-        GP.Log("INFO", "hook:CompactUnitFrame_UpdateName:missing")
-    end
 end)

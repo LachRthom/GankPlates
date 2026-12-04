@@ -1,7 +1,8 @@
--- UI: mob list window (/gp) and log viewer window (/gp log).
+-- UI: options window (/gp) and log viewer (/gp log).
 local ADDON, GP = ...
 
-local function MakeWindow(globalName, title, width, height)
+-- A movable window with a scrolling text box. rightGap leaves room on the right.
+local function MakeWindow(globalName, title, width, height, rightGap)
     local f = CreateFrame("Frame", globalName, UIParent, "BasicFrameTemplateWithInset")
     f:SetSize(width, height)
     f:SetPoint("CENTER")
@@ -23,19 +24,22 @@ local function MakeWindow(globalName, title, width, height)
     f.help:SetJustifyH("LEFT")
 
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -50)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 44)
+    scroll:SetPoint("TOPLEFT", 12, -56)
+    scroll:SetPoint("BOTTOMRIGHT", -(32 + (rightGap or 0)), 44)
+
+    local bg = scroll:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.4)
 
     local edit = CreateFrame("EditBox", nil, scroll)
     edit:SetMultiLine(true)
     edit:SetFontObject(ChatFontNormal)
-    edit:SetWidth(width - 50)
+    edit:SetWidth(width - 50 - (rightGap or 0))
     edit:SetAutoFocus(false)
     edit:SetScript("OnEscapePressed", edit.ClearFocus)
     scroll:SetScrollChild(edit)
     f.edit = edit
 
-    -- Clicking anywhere in the box focuses it.
     scroll:EnableMouse(true)
     scroll:SetScript("OnMouseDown", function() edit:SetFocus() end)
     return f
@@ -50,10 +54,62 @@ local function MakeButton(parent, text, x, onClick)
     return b
 end
 
+-- Slider bound to a setting. fmt turns the value into display text.
+local function MakeSlider(parent, x, y, label, key, minV, maxV, step, fmt, onChange)
+    local s = CreateFrame("Slider", nil, parent, "BackdropTemplate")
+    s:SetOrientation("HORIZONTAL")
+    s:SetSize(230, 16)
+    s:SetPoint("TOPLEFT", x, y)
+    s:SetBackdrop({
+        bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+        edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+        tile = true, tileSize = 8, edgeSize = 8,
+        insets = { left = 3, right = 3, top = 6, bottom = 6 },
+    })
+    s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    s:SetMinMaxValues(minV, maxV)
+    s:SetValueStep(step)
+    s:SetObeyStepOnDrag(true)
+
+    s.label = s:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    s.label:SetPoint("BOTTOMLEFT", s, "TOPLEFT", 0, 2)
+
+    s:SetScript("OnValueChanged", function(self, v)
+        v = math.floor(v / step + 0.5) * step
+        self.label:SetText(label .. ": " .. fmt(v))
+        if self.loading then return end
+        GP.db[key] = v
+        GP.Safe("option:" .. key, onChange)
+    end)
+    s.Refresh = function(self)
+        self.loading = true
+        self:SetValue(GP.db[key])
+        self.label:SetText(label .. ": " .. fmt(GP.db[key]))
+        self.loading = false
+    end
+    return s
+end
+
+local function MakeCheck(parent, x, y, label, key, onChange)
+    local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    c:SetSize(24, 24)
+    c:SetPoint("TOPLEFT", x, y)
+    c.label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
+    c.label:SetText(label)
+    c:SetScript("OnClick", function(self)
+        GP.db[key] = self:GetChecked() and true or false
+        GP.Safe("option:" .. key, onChange or function() end)
+    end)
+    c.Refresh = function(self) self:SetChecked(GP.db[key]) end
+    return c
+end
+
 ---------------------------------------------------------------------------
--- Mob list window
+-- Options window
 ---------------------------------------------------------------------------
 local options
+local controls = {}
 
 local function SaveList()
     local list = {}
@@ -69,19 +125,52 @@ local function SaveList()
     GP.Say("saved " .. #list .. " mobs" .. (InCombatLockdown() and " (macro updates after combat)" or ""))
 end
 
-function GP.ToggleOptions()
-    if not options then
-        options = MakeWindow("GankPlatesOptions", "GankPlates - Kill list", 360, 420)
-        options.help:SetText("One mob per line, first kill at the top.\nName or NPC ID.")
-        MakeButton(options, "Save", 12, SaveList)
-        MakeButton(options, "Close", 128, function() options:Hide() end)
+local pct = function(v) return math.floor(v * 100 + 0.5) .. "%" end
+local num = function(v) return tostring(v) end
+
+local function BuildOptions()
+    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 640, 590, 290)
+    options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.")
+    MakeButton(options, "Save list", 12, SaveList)
+    MakeButton(options, "Close", 128, function() options:Hide() end)
+
+    local x, y = 360, -70
+    local layout = function() GP.ApplyLayoutAll() end
+    local target = function() GP.UpdateTarget() end
+    local function slider(...)
+        table.insert(controls, MakeSlider(options, x, y, ...))
+        y = y - 42
     end
+    local function check(...)
+        table.insert(controls, MakeCheck(options, x - 4, y, ...))
+        y = y - 26
+    end
+
+    slider("Non-target opacity", "nonTargetAlpha", 0.1, 1, 0.05, pct, target)
+    slider("Health box width", "healthWidth", 80, 250, 5, num, layout)
+    slider("Health box height", "healthHeight", 6, 30, 1, num, layout)
+    slider("Cast box height", "castHeight", 8, 30, 1, num, layout)
+    slider("Name size", "nameFontSize", 8, 24, 1, num, layout)
+    slider("Target name size", "targetNameFontSize", 8, 28, 1, num, layout)
+    slider("Cast text size", "castFontSize", 8, 20, 1, num, layout)
+    y = y + 6
+    check("Only dim when I have a target", "dimOnlyWithTarget", target)
+    check("Never dim kill-list mobs", "keepListBright", target)
+    check("Never dim casting mobs", "keepCastersBright", target)
+    check("Auto raid markers", "autoMark")
+    check("Hide Blizzard plate (/reload to undo)", "hideBlizzardPlate")
+    check("Debug log to chat", "debugToChat")
+end
+
+function GP.ToggleOptions()
+    if not options then BuildOptions() end
     if options:IsShown() then
         options:Hide()
-    else
-        options.edit:SetText(table.concat(GP.db.mobList, "\n"))
-        options:Show()
+        return
     end
+    options.edit:SetText(table.concat(GP.db.mobList, "\n"))
+    for _, c in ipairs(controls) do c:Refresh() end
+    options:Show()
 end
 
 ---------------------------------------------------------------------------
