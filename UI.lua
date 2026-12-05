@@ -2,7 +2,7 @@
 local ADDON, GP = ...
 
 -- A movable window with a scrolling text box. rightGap leaves room on the right.
-local function MakeWindow(globalName, title, width, height, rightGap)
+local function MakeWindow(globalName, title, width, height, rightGap, noEdit)
     local f = CreateFrame("Frame", globalName, UIParent, "BasicFrameTemplateWithInset")
     f:SetSize(width, height)
     f:SetPoint("CENTER")
@@ -22,6 +22,8 @@ local function MakeWindow(globalName, title, width, height, rightGap)
     f.help = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     f.help:SetPoint("TOPLEFT", 14, -30)
     f.help:SetJustifyH("LEFT")
+
+    if noEdit then return f end
 
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -56)
@@ -115,40 +117,41 @@ local HILITE = { 1, 0.82, 0 }
 
 -- What each option says and which sketch parts it lights up.
 local TIPS = {
-    nonTargetAlpha     = { "How see-through normal mobs are when they aren't your target.", { "other" }, "nonTargetAlpha" },
-    listAlpha          = { "How see-through kill-list mobs are when they aren't your target. 100% = never fade.", { "other" }, "listAlpha" },
+    nonTargetAlpha     = { "How see-through mobs are when they aren't your target.", { "other" }, "nonTargetAlpha" },
     targetAlpha        = { "How see-through your current target is.", { "name", "health", "cast", "target" } },
-    useThreatColors    = { "Health box colour shows your threat on mobs fighting you: safe, close to pulling, or attacking you. Off: enemy/neutral colour only.", { "health" } },
-    announceKicks      = { "Prints \"Kicked: <mob> by <name>\" in your chat when a cast is interrupted. Only you see it.", { "cast" } },
-    ["color:kickable"]    = { "Cast box: mob is casting and you can kick it.", { "cast" } },
-    ["color:important"]   = { "Cast box: kill-list mob, or a cast Blizzard marks as important.", { "cast" } },
-    ["color:kickCD"]      = { "Cast box: your Kick is on cooldown.", { "cast", "kick" } },
-    ["color:readyInTime"] = { "Cast box: Kick is on cooldown but will be back before the cast ends.", { "cast", "kick" } },
-    ["color:outOfRange"]  = { "Cast box: you're too far away to kick.", { "cast" } },
-    ["color:notKickable"] = { "Cast box: this cast can't be interrupted.", { "cast" } },
-    ["color:hostile"]     = { "Health box: enemy (not fighting you, or threat colours off).", { "health" } },
-    ["color:neutral"]     = { "Health box: neutral mob.", { "health" } },
-    ["color:tapped"]      = { "Health box: mob already claimed by a player outside your group (you won't get credit).", { "health" } },
-    recordMobs         = { "Saves every enemy you see under the current dungeon or zone, so you can build kill lists from them in Zone lists.", {} },
-    showMinimapButton  = { "Button on the minimap edge. Left-click: options. Right-click: log. Drag to move.", {} },
-    ["color:threatSafe"]    = { "Health box: fighting, but you don't have its attention.", { "health" } },
-    ["color:threatWarning"] = { "Health box: you're close to pulling it onto you.", { "health" } },
-    ["color:threatAggro"]   = { "Health box: it's attacking you.", { "health" } },
-    ["color:listBorder"]  = { "Border around kill-list mobs.", { "health" } },
-    ["color:listName"]    = { "Name colour of kill-list mobs.", { "name" } },
-    ["color:targetGlow"]  = { "White box around your current target.", { "target" } },
-    healthWidth        = { "Width of the health box. The cast box and combo row match it.", { "health", "cast", "combo" } },
-    healthHeight       = { "Height of the health box. Also sizes the % text and markers.", { "health", "mark", "raid" } },
+    healthWidth        = { "Width of the health box. The cast box, combo row and status row match it.", { "health", "cast", "combo", "auras" } },
+    healthHeight       = { "Height of the health box. Also sizes the % text and raid marker.", { "health", "raid" } },
     castHeight         = { "Height of the cast box, spell icon and Kick icon.", { "cast", "icon", "kick" } },
     nameFontSize       = { "Name text size on plates that aren't your target.", { "otherName" } },
     targetNameFontSize = { "Name text size on your target.", { "name" } },
     castFontSize       = { "Spell name and time-left text in the cast box.", { "cast" } },
+    auraSize           = { "Size of the status icons. Their timer text scales with them.", { "auras" } },
+    auraMax            = { "Most status icons shown on one plate.", { "auras" } },
+    nameBelow          = { "Off: name above the health box, status icons below.\nOn: name below, status icons above.", { "name", "auras" } },
+    showAuras          = { "Status icons with countdown timers on enemy plates.", { "auras" } },
+    auraCC             = { "Crowd control on the mob (stuns, fears, incapacitates) from anyone. Shown first.", { "auras" } },
+    auraMine           = { "Your own debuffs on the mob: DoTs, poisons, bleeds.", { "auras" } },
+    auraOnlyTarget     = { "Status icons only on your current target, to keep other plates clean.", { "auras" } },
     dimOnlyWithTarget  = { "On: nothing fades until you have a target. Off: plates fade even with no target.", { "other" } },
     keepCastersBright  = { "Mobs that are casting never fade, so you don't miss a kick.", { "other" } },
     showComboPoints    = { "Combo point pips under your target's health box. Shown once you have points.", { "combo" } },
-    showListMarkers    = { "Kill-order marker left of list mobs: #1 Skull, #2 Cross... Only you see it.", { "mark" } },
+    useThreatColors    = { "Health box colour shows your threat on mobs fighting you: safe, close to pulling, or attacking you.", { "health" } },
     hideBlizzardPlate  = { "Hides Blizzard's own plate art so only these boxes show. /reload to bring it back.", { "health", "cast", "name" } },
     debugToChat        = { "Prints log lines to chat as they happen. For testing only.", {} },
+    showMinimapButton  = { "Button on the minimap edge. Left-click: options. Right-click: log. Drag to move.", {} },
+    ["color:kickable"]      = { "Cast box: mob is casting and you can kick it.", { "cast" } },
+    ["color:important"]     = { "Cast box: a cast Blizzard marks as important.", { "cast" } },
+    ["color:kickCD"]        = { "Cast box: your Kick is on cooldown.", { "cast", "kick" } },
+    ["color:readyInTime"]   = { "Cast box: Kick is on cooldown but will be back before the cast ends.", { "cast", "kick" } },
+    ["color:outOfRange"]    = { "Cast box: you're too far away to kick.", { "cast" } },
+    ["color:notKickable"]   = { "Cast box: this cast can't be interrupted.", { "cast" } },
+    ["color:hostile"]       = { "Health box: enemy (not fighting you, or threat colours off).", { "health" } },
+    ["color:neutral"]       = { "Health box: neutral mob.", { "health" } },
+    ["color:tapped"]        = { "Health box: claimed by a player outside your group (you won't get credit).", { "health" } },
+    ["color:threatSafe"]    = { "Health box: fighting, but you don't have its attention.", { "health" } },
+    ["color:threatWarning"] = { "Health box: you're close to pulling it onto you.", { "health" } },
+    ["color:threatAggro"]   = { "Health box: it's attacking you.", { "health" } },
+    ["color:targetGlow"]    = { "White box around your current target.", { "target" } },
 }
 
 local preview
@@ -184,7 +187,9 @@ local function BuildPreview()
     -- Sketch of your target (left) and another mob (right).
     local p = {}
     p.name   = Box(preview, 90, 12, 40, -80, "Target name")
-    p.mark   = Box(preview, 14, 14, 18, -96, "X")
+    p.aura1  = Box(preview, 12, 12, 36, -64)
+    p.aura2  = Box(preview, 12, 12, 50, -64)
+    p.aura3  = Box(preview, 12, 12, 64, -64)
     p.health = Box(preview, 120, 12, 36, -97, "75%")
     p.raid   = Box(preview, 12, 12, 160, -97)
     p.combo  = Box(preview, 120, 5, 36, -111)
@@ -216,8 +221,11 @@ local function ShowPreview(owner, label, key)
     local lit = {}
     for _, name in ipairs(tip[2]) do lit[name] = true end
 
-    for _, name in ipairs({ "name", "mark", "health", "raid", "combo", "cast", "icon", "kick" }) do
+    for _, name in ipairs({ "name", "health", "raid", "combo", "cast", "icon", "kick" }) do
         SetPartColor(p[name], lit[name] and HILITE or GREY)
+    end
+    for _, name in ipairs({ "aura1", "aura2", "aura3" }) do
+        SetPartColor(p[name], lit.auras and HILITE or GREY)
     end
     SetPartColor(p.otherName, (lit.other or lit.otherName) and HILITE or GREY)
     SetPartColor(p.otherHealth, lit.other and HILITE or GREY)
@@ -237,7 +245,7 @@ local function AttachTip(control, label, key)
     control:HookScript("OnEnter", function(self) GP.Safe("preview", ShowPreview, self, label, key) end)
     control:HookScript("OnLeave", function() if preview then preview:Hide() end end)
     -- Moving a slider updates the live opacity in the sketch.
-    if key == "nonTargetAlpha" or key == "listAlpha" then
+    if key == "nonTargetAlpha" then
         control:HookScript("OnValueChanged", function(self)
             if preview and preview:IsShown() then preview.parts.other:SetAlpha(GP.db[key]) end
         end)
@@ -286,34 +294,25 @@ end
 local options
 local controls = {}
 
-local function SaveList()
-    local list = {}
-    for line in (options.edit:GetText() .. "\n"):gmatch("(.-)\n") do
-        local entry = line:match("^%s*(.-)%s*$")
-        if entry ~= "" then table.insert(list, entry) end
-    end
-    GP.db.mobList = list
-    GP.ListChanged()
-    GP.Log("INFO", "list:saved", #list .. " mobs")
-    GP.Say("saved " .. #list .. " mobs" .. (InCombatLockdown() and " (macro updates after combat)" or ""))
-end
-
 local pct = function(v) return math.floor(v * 100 + 0.5) .. "%" end
 local num = function(v) return tostring(v) end
 
 local function BuildOptions()
-    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 900, 690, 550)
-    options.help:SetText("Everywhere list: used where the zone has no kill list.\nOne mob per line, first kill at the top. Hover options for help.")
-    MakeButton(options, "Save list", 12, SaveList)
-    MakeButton(options, "Zone lists", 128, function() GP.ToggleZoneWindow() end)
-    MakeButton(options, "Close", 244, function() options:Hide() end)
+    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 600, 740, nil, true)
+    options.help:SetText("Hover an option to see what it changes.")
+    local close = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+    close:SetSize(110, 24)
+    close:SetPoint("BOTTOMRIGHT", -12, 12)
+    close:SetText("Close")
+    close:SetScript("OnClick", function() options:Hide() end)
 
-    local x, y = 360, -70
-    local layout = function() GP.ApplyLayoutAll() end
+    local x, y = 24, -60
+    local layout = function() GP.ApplyLayoutAll() GP.UpdateAurasAll() end
     local target = function() GP.UpdateTarget() end
     local colours = function() GP.RefreshColors() end
+    local auras = function() GP.ApplyLayoutAll() GP.UpdateAurasAll() end
     local function slider(label, key, ...)
-        local c = MakeSlider(options, x, y, label, key, ...)
+        local c = MakeSlider(options, x, y - 10, label, key, ...)
         AttachTip(c, label, key)
         table.insert(controls, c)
         y = y - 42
@@ -331,11 +330,9 @@ local function BuildOptions()
         y = y - 20
     end
 
-    -- Column 2: opacity, sizes, tick boxes
+    -- Column 1: opacity, sizes, general
     header("Opacity and size")
-    y = y - 10
-    slider("Normal mob opacity", "nonTargetAlpha", 0.1, 1, 0.05, pct, target)
-    slider("Kill-list opacity", "listAlpha", 0.1, 1, 0.05, pct, target)
+    slider("Non-target opacity", "nonTargetAlpha", 0.1, 1, 0.05, pct, target)
     slider("Target opacity", "targetAlpha", 0.1, 1, 0.05, pct, target)
     slider("Health box width", "healthWidth", 80, 250, 5, num, layout)
     slider("Health box height", "healthHeight", 6, 30, 1, num, layout)
@@ -343,26 +340,34 @@ local function BuildOptions()
     slider("Name size", "nameFontSize", 8, 24, 1, num, layout)
     slider("Target name size", "targetNameFontSize", 8, 28, 1, num, layout)
     slider("Cast text size", "castFontSize", 8, 20, 1, num, layout)
-    y = y + 6
+    slider("Status icon size", "auraSize", 10, 32, 1, num, auras)
+    slider("Status icons per plate", "auraMax", 1, 12, 1, num, auras)
+    y = y + 4
     check("Only dim when I have a target", "dimOnlyWithTarget", target)
     check("Never dim casting mobs", "keepCastersBright", target)
-    check("Combo points on target", "showComboPoints", target)
-    check("Kill-order markers (only you see them)", "showListMarkers", function() GP.RematchAll() end)
     check("Hide Blizzard plate (/reload to undo)", "hideBlizzardPlate")
-    check("Debug log to chat", "debugToChat")
     check("Minimap button", "showMinimapButton", function() GP.UpdateMinimapButton() end)
+    check("Debug log to chat", "debugToChat")
 
-    -- Column 3: threat, kick announce, colours
-    x, y = 640, -70
+    -- Column 2: layout, status icons, combat, colours
+    x, y = 320, -60
+    header("Layout")
+    check("Name below health box (status icons above)", "nameBelow", auras)
+    y = y - 6
+    header("Status icons (with timers)")
+    check("Show status icons", "showAuras", auras)
+    check("Crowd control (from anyone)", "auraCC", auras)
+    check("My debuffs (DoTs, poisons)", "auraMine", auras)
+    check("Only on my target", "auraOnlyTarget", auras)
+    y = y - 6
     header("Combat")
     check("Threat colours on health box", "useThreatColors", colours)
-    check("Announce kicks in my chat", "announceKicks")
-    check("Record mobs I see (zone lists)", "recordMobs")
-    y = y - 8
+    check("Combo points on target", "showComboPoints", target)
+    y = y - 6
     header("Colours (click to change)")
     local swatches = {
         { "Cast: can kick", "kickable" },
-        { "Cast: kill list / important", "important" },
+        { "Cast: important", "important" },
         { "Cast: Kick on cooldown", "kickCD" },
         { "Cast: Kick back in time", "readyInTime" },
         { "Cast: out of range", "outOfRange" },
@@ -373,8 +378,6 @@ local function BuildOptions()
         { "Threat: safe", "threatSafe" },
         { "Threat: close to pulling", "threatWarning" },
         { "Threat: attacking you", "threatAggro" },
-        { "Kill-list border", "listBorder" },
-        { "Kill-list name", "listName" },
         { "Target box", "targetGlow" },
     }
     for _, sw in ipairs(swatches) do
@@ -402,7 +405,6 @@ function GP.ToggleOptions()
         options:Hide()
         return
     end
-    options.edit:SetText(table.concat(GP.db.mobList, "\n"))
     for _, c in ipairs(controls) do c:Refresh() end
     options:Show()
 end

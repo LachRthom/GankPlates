@@ -1,43 +1,12 @@
 -- Plates: our own simple plate on each enemy (health box, name, raid marker,
--- list border, target glow, dimming). Blizzard's plate art is hidden.
+-- target box, dimming). Blizzard's plate art is hidden.
+-- Layout: name on top or bottom of the health box (setting), status icons on
+-- the other side. Under the health box, in order: bottom item, combo points, cast box.
 local ADDON, GP = ...
 
-GP.plates = {}      -- unit token ("nameplate3") -> our overlay frame
-GP.listLookup = {}  -- lower-case name or NPC ID -> position in the kill list
+GP.plates = {} -- unit token ("nameplate3") -> our overlay frame
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-
----------------------------------------------------------------------------
--- Kill list matching
----------------------------------------------------------------------------
--- Rebuilds name/ID matching from the active kill list (zone list or Everywhere).
-function GP.RebuildLookup()
-    wipe(GP.listLookup)
-    GP.activeEntries = GP.ActiveList()
-    for i, e in ipairs(GP.activeEntries) do
-        if e.id then GP.listLookup[e.id] = GP.listLookup[e.id] or i end
-        if e.name then
-            local key = e.name:lower()
-            GP.listLookup[key] = GP.listLookup[key] or i
-        end
-    end
-end
-
--- Position in the kill list by name, then NPC ID. Nil if not listed or hidden.
-function GP.MatchList(unit, name)
-    if type(name) ~= "nil" and not GP.IsSecret(name) then
-        local idx = GP.listLookup[name:lower()]
-        if idx then return idx end
-    end
-    local guid = UnitGUID(unit)
-    GP.Probe("guid", guid)
-    if type(guid) ~= "nil" and not GP.IsSecret(guid) then
-        local npcID = tonumber((select(6, strsplit("-", guid))))
-        GP.Probe("npcID", npcID)
-        if npcID then return GP.listLookup[npcID] end
-    end
-    return nil
-end
 
 ---------------------------------------------------------------------------
 -- Building blocks
@@ -80,22 +49,8 @@ local function GetOverlay(plate)
     GP.AddOutline(o.health)
     o.health.pct = o.health:CreateFontString(nil, "OVERLAY")
     o.health.pct:SetPoint("CENTER")
-    o.anchor = o.health
 
-    -- Name above the health box
     o.name = o:CreateFontString(nil, "OVERLAY")
-    o.name:SetPoint("BOTTOM", o.health, "TOP", 0, 3)
-
-    -- Kill-order marker (drawn by us, only you see it), left of the health box
-    o.mark = o:CreateTexture(nil, "OVERLAY")
-    o.mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
-    o.mark:SetPoint("RIGHT", o.health, "LEFT", -4, 0)
-    o.mark:Hide()
-
-    -- Kill-order number, used when there are more list mobs than markers
-    o.prio = o:CreateFontString(nil, "OVERLAY")
-    o.prio:SetPoint("RIGHT", o.health, "LEFT", -4, 0)
-    o.prio:SetTextColor(1, 0.82, 0)
 
     -- Real raid marker (placed by someone in your group), right of the health box
     o.raid = o:CreateTexture(nil, "OVERLAY")
@@ -103,25 +58,47 @@ local function GetOverlay(plate)
     o.raid:SetPoint("LEFT", o.health, "RIGHT", 4, 0)
     o.raid:Hide()
 
-    o.listBorder = MakeBorder(o, o.health, 2, 2, GP.colors.listBorder)
     o.targetGlow = MakeBorder(o, o.health, 2, 5, GP.colors.targetGlow)
 
+    GP.CreateAuras(o)
     GP.CreateCastBar(o)
     plate.GankPlates = o
     GP.ApplyLayout(o)
     return o
 end
 
--- Sizes and fonts from settings. Called on create and when sliders move.
+-- Height of whatever sits directly under the health box (name or status icons).
+function GP.BottomItemHeight(o)
+    if GP.db.nameBelow then
+        return (o.isTarget and GP.db.targetNameFontSize or GP.db.nameFontSize) + 2
+    end
+    if GP.db.showAuras then
+        return GP.db.auraSize + 2 -- status icons row
+    end
+    return 0
+end
+
+-- Where the cast box and combo points start under the health box.
+function GP.BottomOffset(o)
+    return -2 - GP.BottomItemHeight(o)
+end
+
+-- Sizes, fonts and positions from settings. Called on create and when options change.
 function GP.ApplyLayout(o)
     local db = GP.db
     o.health:SetSize(db.healthWidth, db.healthHeight)
     o.health.pct:SetFont(STANDARD_TEXT_FONT, math.max(8, db.healthHeight - 2), "OUTLINE")
-    o.prio:SetFont(STANDARD_TEXT_FONT, db.nameFontSize + 3, "THICKOUTLINE")
     o.raid:SetSize(db.healthHeight + 6, db.healthHeight + 6)
-    o.mark:SetSize(db.healthHeight + 10, db.healthHeight + 10)
     o.name:SetFont(STANDARD_TEXT_FONT, o.isTarget and db.targetNameFontSize or db.nameFontSize, "OUTLINE")
+
+    o.name:ClearAllPoints()
+    if db.nameBelow then
+        o.name:SetPoint("TOP", o.health, "BOTTOM", 0, -2)
+    else
+        o.name:SetPoint("BOTTOM", o.health, "TOP", 0, 3)
+    end
     GP.LayoutCastBar(o)
+    GP.LayoutAuras(o)
 end
 
 function GP.ApplyLayoutAll()
@@ -145,7 +122,6 @@ local function HideBlizzard(plate)
         if not uf.GankPlatesHooked then
             uf.GankPlatesHooked = true
             -- Blizzard sets it visible again on some updates: put it straight back.
-            -- (Removed in 0.5.0, restored in 0.6.1: without it Blizzard's plate shows through.)
             hooksecurefunc(uf, "SetAlpha", function(self, a)
                 if self.GankPlatesLock or not GP.db.hideBlizzardPlate then return end
                 if GP.IsSecret(a) or a > 0 then
@@ -176,15 +152,13 @@ function GP.UpdateHealth(o)
     end
 end
 
--- Threat colour if you're on its threat list, otherwise enemy/neutral colour.
--- UnitThreatSituation: nil = not fighting you, 0 = safe, 1 = close to pulling,
--- 2/3 = it's attacking you.
--- Tapped (claimed by a player outside your group) wins over everything else.
+-- Threat colour if it's fighting you, otherwise enemy/neutral colour.
+-- Claimed by a player outside your group wins over everything.
+-- UnitThreatSituation: nil = not fighting you, 0 = safe, 1 = close to pulling, 2/3 = attacking you.
 local function UpdateHealthColor(o)
     local c = GP.colors
     local r, g, b
     local status = GP.db.useThreatColors and UnitThreatSituation("player", o.unit)
-    if GP.db.useThreatColors then GP.Probe("threat", status) end
     if type(status) == "number" and not GP.IsSecret(status) then
         local tc = status >= 2 and c.threatAggro or status == 1 and c.threatWarning or c.threatSafe
         r, g, b = tc[1], tc[2], tc[3]
@@ -204,9 +178,7 @@ function GP.RefreshColors()
     local c = GP.colors
     for _, o in pairs(GP.plates) do
         GP.Safe("healthColor", UpdateHealthColor, o)
-        o.listBorder:SetBackdropBorderColor(c.listBorder[1], c.listBorder[2], c.listBorder[3], 1)
         o.targetGlow:SetBackdropBorderColor(c.targetGlow[1], c.targetGlow[2], c.targetGlow[3], 1)
-        GP.UpdateListVisuals(o)
         if o.cast.casting then GP.ColorCast(o) end
     end
 end
@@ -225,28 +197,8 @@ function GP.UpdateRaidIcon(o)
 end
 
 ---------------------------------------------------------------------------
--- List visuals, target glow, dimming
+-- Target box and dimming
 ---------------------------------------------------------------------------
-function GP.UpdateListVisuals(o)
-    if o.listIndex then
-        o.listBorder:Show()
-        o.name:SetTextColor(unpack(GP.colors.listName))
-    else
-        o.listBorder:Hide()
-        o.name:SetTextColor(1, 1, 1)
-    end
-    GP.UpdateListMarker(o)
-end
-
-function GP.RematchAll()
-    for unit, o in pairs(GP.plates) do
-        o.listIndex = GP.MatchList(unit, UnitName(unit))
-        GP.UpdateListVisuals(o)
-    end
-    GP.UpdateTarget()
-end
-
--- Works out the opacity for one plate: target / kill list / normal sliders.
 function GP.UpdateAlpha(o, hasTarget)
     local db = GP.db
     local alpha
@@ -255,8 +207,6 @@ function GP.UpdateAlpha(o, hasTarget)
     elseif (db.dimOnlyWithTarget and not hasTarget)
         or (db.keepCastersBright and o.cast and o.cast.casting) then
         alpha = 1
-    elseif o.listIndex then
-        alpha = db.listAlpha
     else
         alpha = db.nonTargetAlpha
     end
@@ -267,9 +217,13 @@ function GP.UpdateTarget()
     local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
     local hasTarget = targetPlate ~= nil
     for _, o in pairs(GP.plates) do
+        local wasTarget = o.isTarget
         o.isTarget = hasTarget and o.plate == targetPlate
         o.targetGlow:SetShown(o.isTarget)
-        o.name:SetFont(STANDARD_TEXT_FONT, o.isTarget and GP.db.targetNameFontSize or GP.db.nameFontSize, "OUTLINE")
+        if wasTarget ~= o.isTarget then
+            GP.ApplyLayout(o) -- target name size changes the layout
+            GP.Safe("auras", GP.UpdateAuras, o)
+        end
         GP.UpdateAlpha(o, hasTarget)
     end
     if GP.UpdateCombo then
@@ -291,7 +245,6 @@ local function OnPlateAdded(unit)
 
     -- Only enemies. If the game hides the answer, treat it as an enemy.
     local canAttack = UnitCanAttack("player", unit)
-    GP.Probe("canAttack", canAttack)
     if not GP.IsSecret(canAttack) and canAttack == false then
         if plate.GankPlates then plate.GankPlates:Hide() end
         return
@@ -299,16 +252,11 @@ local function OnPlateAdded(unit)
 
     local o = GetOverlay(plate)
     o.unit = unit
+    o.isTarget = nil
     GP.plates[unit] = o
     HideBlizzard(plate)
 
-    local name = UnitName(unit)
-    GP.Probe("name", name)
-    o.name:SetText(name) -- hidden names can still be displayed
-
-    o.listIndex = GP.MatchList(unit, name)
-    GP.UpdateListVisuals(o)
-    GP.Safe("recordMob", GP.RecordMob, unit, name)
+    o.name:SetText(UnitName(unit)) -- hidden names can still be displayed
     GP.Safe("health", GP.UpdateHealth, o)
     GP.Safe("healthColor", UpdateHealthColor, o)
     GP.Safe("raidIcon", GP.UpdateRaidIcon, o)
@@ -316,6 +264,8 @@ local function OnPlateAdded(unit)
 
     GP.CastCheckExisting(o)
     GP.UpdateTarget()
+    GP.ApplyLayout(o)
+    GP.Safe("auras", GP.UpdateAuras, o)
 end
 
 local function OnPlateRemoved(unit)
@@ -324,7 +274,6 @@ local function OnPlateRemoved(unit)
     GP.plates[unit] = nil
     GP.CastStop(o)
     o.unit = nil
-    o.listIndex = nil
     o.isTarget = nil
     o:Hide()
 end
@@ -335,6 +284,7 @@ local function forPlate(fn)
         if o then fn(o) end
     end
 end
+GP.ForPlate = forPlate
 
 GP.On("NAME_PLATE_UNIT_ADDED", OnPlateAdded)
 GP.On("NAME_PLATE_UNIT_REMOVED", OnPlateRemoved)
@@ -345,7 +295,6 @@ GP.On("UNIT_FACTION", forPlate(UpdateHealthColor))
 GP.On("UNIT_FLAGS", forPlate(UpdateHealthColor))
 GP.On("UNIT_THREAT_LIST_UPDATE", forPlate(UpdateHealthColor))
 GP.On("UNIT_THREAT_SITUATION_UPDATE", function()
-    -- Fires for "player" when your threat changes anywhere: recolour all plates.
     for _, o in pairs(GP.plates) do GP.Safe("healthColor", UpdateHealthColor, o) end
 end)
 GP.On("PLAYER_REGEN_ENABLED", function()
@@ -353,8 +302,4 @@ GP.On("PLAYER_REGEN_ENABLED", function()
 end)
 GP.On("RAID_TARGET_UPDATE", function()
     for _, o in pairs(GP.plates) do GP.Safe("raidIcon", GP.UpdateRaidIcon, o) end
-end)
-
-GP.OnInit(function()
-    GP.RebuildLookup()
 end)

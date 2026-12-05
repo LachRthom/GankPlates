@@ -71,7 +71,8 @@ function GP.LayoutCastBar(o)
     local db, bar = GP.db, o.cast
     bar:ClearAllPoints()
     -- Sits under the combo point row when your target has one showing.
-    local y = -2 - (GP.ComboShownOn and GP.ComboShownOn(o) and GP.COMBO_SPACE or 0)
+    -- Under the bottom item (name or status icons), then under combo points if shown.
+    local y = GP.BottomOffset(o) - (GP.ComboShownOn and GP.ComboShownOn(o) and GP.COMBO_SPACE or 0)
     bar:SetPoint("TOPLEFT", o.health, "BOTTOMLEFT", 0, y)
     bar:SetPoint("TOPRIGHT", o.health, "BOTTOMRIGHT", 0, y)
     bar:SetHeight(db.castHeight)
@@ -90,9 +91,7 @@ function GP.ColorCast(o)
     local c = GP.colors
     local r, g, b = unpack(c.kickable)
 
-    if o.listIndex then
-        r, g, b = unpack(c.important)
-    elseif type(bar.isImportant) ~= "nil" then
+    if type(bar.isImportant) ~= "nil" then
         r, g, b = GP.PickColor(bar.isImportant, c.important, { r, g, b })
     end
 
@@ -208,43 +207,20 @@ function GP.CastStop(o)
     if o.unit then GP.UpdateAlpha(o, UnitExists("target")) end
 end
 
--- Shows "INTERRUPTED" briefly, then hides.
--- Turns the interrupter's GUID into a name: "You", a group member, or any player.
--- Returns nil if the game hides who did it.
-local function InterrupterName(guid)
-    GP.Probe("interruptedBy", guid)
-    if type(guid) ~= "string" or GP.IsSecret(guid) then return nil end
-    if guid == UnitGUID("player") then return "You" end
-    local prefix, count = IsInRaid() and "raid" or "party", GetNumGroupMembers()
-    for i = 1, count do
-        local unit = prefix .. i
-        if UnitGUID(unit) == guid then return UnitName(unit) end
-    end
-    local ok, _, _, _, _, _, name = pcall(GetPlayerInfoByGUID, guid)
-    if ok and name then return name end
-    return nil
-end
-
--- Shows "KICKED by <name>" (or "INTERRUPTED" if hidden) briefly, then hides.
--- Event extras on the modern client: castID, spellID, interruptedBy (GUID).
-local function CastInterrupted(o, castID, spellID, interruptedBy)
+-- Shows "INTERRUPTED" briefly, then hides. (Who interrupted is hidden by the game
+-- in combat, so 0.7.0 removed the "KICKED by" name and chat announce.)
+local function CastInterrupted(o)
     local bar = o.cast
     if not bar.casting then return end
-    local who = InterrupterName(interruptedBy)
     bar.casting = false
     bar.manual = nil
     bar.duration = nil
     bar.endTime = nil
     bar.time:SetText("")
-    bar.text:SetText(who and ("KICKED by " .. who) or "INTERRUPTED")
+    bar.text:SetText("INTERRUPTED")
     bar:GetStatusBarTexture():SetVertexColor(0.1, 0.9, 0.1)
-    if GP.db.announceKicks then
-        local mob = UnitName(o.unit)
-        if GP.IsSecret(mob) or type(mob) ~= "string" then mob = "mob" end
-        GP.Say("Kicked: " .. mob .. (who and (" by " .. who) or ""))
-    end
     local token = bar.token
-    C_Timer.After(1.2, function()
+    C_Timer.After(0.8, function()
         if bar.token == token and not bar.casting then bar:Hide() end
     end)
 end

@@ -1,13 +1,9 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.6.1"
+GP.version = "0.7.0"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
-    mobList = {},                 -- mob names or NPC IDs, kill order first
-    markers = { 8, 7, 6, 5, 4, 3, 2, 1 }, -- kill order: Skull, Cross, Square, Moon, Triangle, Diamond, Circle, Star
-    showListMarkers = true,
-    showComboPoints = true,       -- combo point pips under your target's health box       -- draw kill-order markers on list mobs (only you see them)
     hideBlizzardPlate = true,     -- hide Blizzard's plate art, we draw our own
     kickSpellID = 1768,           -- Kick on WoW Forever (found by name at login if possible)
     healthWidth = 140,
@@ -16,39 +12,48 @@ local defaults = {
     nameFontSize = 11,
     targetNameFontSize = 13,
     castFontSize = 10,
-    nonTargetAlpha = 0.5,         -- opacity of normal mobs that aren't your target
-    listAlpha = 1,                -- opacity of kill-list mobs that aren't your target
+    nameBelow = false,            -- name under the health box (status icons go on top)
+    nonTargetAlpha = 0.5,         -- opacity of mobs that aren't your target
     targetAlpha = 1,              -- opacity of your target
     dimOnlyWithTarget = true,     -- no target = nothing dimmed
     keepCastersBright = false,    -- casting mobs never dimmed
     useThreatColors = true,       -- colour health boxes by your threat
-    announceKicks = true,         -- print "Kicked: <mob> by <name>" in your chat (only you see it)
+    showComboPoints = true,       -- combo point pips under your target's health box
+    showAuras = true,             -- status icons with timers
+    auraMine = true,              -- your debuffs (DoTs, poisons...)
+    auraCC = true,                -- crowd control on the mob (stuns, fears...), from anyone
+    auraOnlyTarget = false,       -- status icons on your target only
+    auraSize = 18,
+    auraMax = 6,
     showMinimapButton = true,
-    recordMobs = true,            -- record enemies you see, per dungeon/zone, for the Zone lists window
-    zones = {},                   -- per dungeon/zone: seen mobs and kill list
     minimapAngle = 225,           -- position around the minimap edge, in degrees
     colors = {},                  -- colours you changed in /gp (overrides the defaults below)
     debugToChat = false,
 }
 
--- Colours (r, g, b). Change here for now; a colour picker can come later.
+-- Settings from removed features (kill lists, zone lists, markers, kick announce).
+-- Cleared on load so the saved file stays tidy.
+local removedSettings = {
+    "mobList", "markers", "showListMarkers", "listAlpha", "announceKicks", "recordMobs", "zones",
+    "keepListBright", "autoMark", "hideBlizzardName", "hideBlizzardCastBar", "castBarWidth", "castBarHeight",
+}
+
+-- Colours (r, g, b). Changed in /gp, saved in GankPlatesDB.colors.
 GP.colors = {
-    kickable    = { 1.00, 0.82, 0.00 }, -- yellow: can kick
-    important   = { 1.00, 0.15, 0.15 }, -- red: list mob or Blizzard "important" cast
-    hostile     = { 0.85, 0.20, 0.20 }, -- health bar: enemy
-    tapped        = { 0.50, 0.50, 0.50 }, -- health bar: claimed by a player outside your group
-    threatSafe    = { 0.25, 0.60, 0.25 }, -- health bar: in combat, you don't have threat
-    threatWarning = { 1.00, 0.60, 0.00 }, -- health bar: you're close to pulling threat
-    threatAggro   = { 0.90, 0.10, 0.60 }, -- health bar: it's attacking you
-    neutral     = { 0.85, 0.80, 0.20 }, -- health bar: neutral
-    healthBg    = { 0.08, 0.08, 0.08 },
-    kickCD      = { 0.60, 0.30, 0.90 }, -- purple: your kick is on cooldown
-    readyInTime = { 1.00, 0.50, 0.00 }, -- orange: kick will be back before the cast ends
-    outOfRange  = { 0.20, 0.55, 1.00 }, -- blue: too far away to kick
-    notKickable = { 0.55, 0.55, 0.55 }, -- grey: can't be kicked
-    listBorder  = { 1.00, 0.10, 0.10 },
-    listName    = { 1.00, 0.35, 0.35 },
-    targetGlow  = { 1.00, 1.00, 1.00 },
+    kickable      = { 1.00, 0.82, 0.00 }, -- cast: can kick
+    important     = { 1.00, 0.15, 0.15 }, -- cast: Blizzard marks it important
+    kickCD        = { 0.60, 0.30, 0.90 }, -- cast: your Kick is on cooldown
+    readyInTime   = { 1.00, 0.50, 0.00 }, -- cast: Kick back before the cast ends
+    outOfRange    = { 0.20, 0.55, 1.00 }, -- cast: too far away to kick
+    notKickable   = { 0.55, 0.55, 0.55 }, -- cast: can't be kicked
+    hostile       = { 0.85, 0.20, 0.20 }, -- health: enemy
+    neutral       = { 0.85, 0.80, 0.20 }, -- health: neutral
+    tapped        = { 0.50, 0.50, 0.50 }, -- health: claimed by a player outside your group
+    threatSafe    = { 0.25, 0.60, 0.25 }, -- health: fighting, you don't have threat
+    threatWarning = { 1.00, 0.60, 0.00 }, -- health: you're close to pulling threat
+    threatAggro   = { 0.90, 0.10, 0.60 }, -- health: it's attacking you
+    healthBg      = { 0.08, 0.08, 0.08 },
+    targetGlow    = { 1.00, 1.00, 1.00 },
 }
 
 -- Copy of the colours above, for "Reset colours".
@@ -163,6 +168,7 @@ GP.On("ADDON_LOADED", function(name)
         if GankPlatesDB[k] == nil then GankPlatesDB[k] = v end
     end
     GP.db = GankPlatesDB
+    for _, k in ipairs(removedSettings) do GankPlatesDB[k] = nil end
 
     GankPlatesLog = GankPlatesLog or {}
     GankPlatesLog.lines = GankPlatesLog.lines or {}
@@ -214,8 +220,6 @@ SlashCmdList.GANKPLATES = function(input)
     local cmd, arg = (input or ""):lower():match("^(%S*)%s*(.-)$")
     if cmd == "" then
         GP.ToggleOptions()
-    elseif cmd == "zones" then
-        GP.ToggleZoneWindow()
     elseif cmd == "log" then
         GP.ToggleLog()
     elseif cmd == "debug" then
@@ -224,15 +228,7 @@ SlashCmdList.GANKPLATES = function(input)
     elseif cmd == "clearlog" then
         GankPlatesLog.lines, GankPlatesLog.stats = {}, {}
         say("log cleared")
-    elseif cmd == "mark" then
-        if arg == "on" or arg == "off" then
-            GP.db.showListMarkers = (arg == "on")
-        else
-            GP.db.showListMarkers = not GP.db.showListMarkers
-        end
-        GP.RematchAll()
-        say("kill-order markers: " .. (GP.db.showListMarkers and "ON" or "OFF"))
     else
-        say("commands: /gp (options), /gp zones (zone lists), /gp log, /gp debug, /gp clearlog, /gp mark on|off")
+        say("commands: /gp (options), /gp log, /gp debug, /gp clearlog")
     end
 end

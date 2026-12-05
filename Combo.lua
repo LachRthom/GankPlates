@@ -64,8 +64,8 @@ function GP.UpdateCombo()
     combo:SetParent(o)
     combo:SetFrameLevel(o.health:GetFrameLevel() + 3)
     combo:ClearAllPoints()
-    combo:SetPoint("TOPLEFT", o.health, "BOTTOMLEFT", 0, -2)
-    combo:SetPoint("TOPRIGHT", o.health, "BOTTOMRIGHT", 0, -2)
+    combo:SetPoint("TOPLEFT", o.health, "BOTTOMLEFT", 0, GP.BottomOffset(o))
+    combo:SetPoint("TOPRIGHT", o.health, "BOTTOMRIGHT", 0, GP.BottomOffset(o))
 
     local gap = 2
     local width = (GP.db.healthWidth - gap * (max - 1)) / max

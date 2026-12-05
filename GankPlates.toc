@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: GankPlates
-## Notes: Clear names, clear casts, kick tracking and auto markers for a kill list.
+## Notes: Simple enemy plates for kicking: clear casts, Kick tracking, status timers, combo points, threat.
 ## Author: Lachlan
-## Version: 0.6.1
+## Version: 0.7.0
 ## IconTexture: Interface\Icons\Ability_Kick
 ## AddonCompartmentFunc: GankPlates_OnCompartmentClick
 ## SavedVariables: GankPlatesDB, GankPlatesLog
@@ -11,8 +11,6 @@ Core.lua
 Plates.lua
 CastBar.lua
 Combo.lua
-Zones.lua
-Markers.lua
+Auras.lua
 UI.lua
-ZoneUI.lua
 Minimap.lua
