@@ -1,6 +1,6 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.5.0"
+GP.version = "0.5.1"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
@@ -23,6 +23,8 @@ local defaults = {
     keepCastersBright = false,    -- casting mobs never dimmed
     useThreatColors = true,       -- colour health boxes by your threat
     announceKicks = true,         -- print "Kicked: <mob> by <name>" in your chat (only you see it)
+    showMinimapButton = true,
+    minimapAngle = 225,           -- position around the minimap edge, in degrees
     colors = {},                  -- colours you changed in /gp (overrides the defaults below)
     debugToChat = false,
 }
@@ -32,6 +34,7 @@ GP.colors = {
     kickable    = { 1.00, 0.82, 0.00 }, -- yellow: can kick
     important   = { 1.00, 0.15, 0.15 }, -- red: list mob or Blizzard "important" cast
     hostile     = { 0.85, 0.20, 0.20 }, -- health bar: enemy
+    tapped        = { 0.50, 0.50, 0.50 }, -- health bar: claimed by a player outside your group
     threatSafe    = { 0.25, 0.60, 0.25 }, -- health bar: in combat, you don't have threat
     threatWarning = { 1.00, 0.60, 0.00 }, -- health bar: you're close to pulling threat
     threatAggro   = { 0.90, 0.10, 0.60 }, -- health bar: it's attacking you

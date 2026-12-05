@@ -168,19 +168,22 @@ end
 -- Threat colour if you're on its threat list, otherwise enemy/neutral colour.
 -- UnitThreatSituation: nil = not fighting you, 0 = safe, 1 = close to pulling,
 -- 2/3 = it's attacking you.
+-- Tapped (claimed by a player outside your group) wins over everything else.
 local function UpdateHealthColor(o)
     local c = GP.colors
-    if GP.db.useThreatColors then
-        local status = UnitThreatSituation("player", o.unit)
-        GP.Probe("threat", status)
-        if type(status) == "number" and not GP.IsSecret(status) then
-            local tc = status >= 2 and c.threatAggro or status == 1 and c.threatWarning or c.threatSafe
-            o.health:GetStatusBarTexture():SetVertexColor(tc[1], tc[2], tc[3])
-            return
-        end
+    local r, g, b
+    local status = GP.db.useThreatColors and UnitThreatSituation("player", o.unit)
+    if GP.db.useThreatColors then GP.Probe("threat", status) end
+    if type(status) == "number" and not GP.IsSecret(status) then
+        local tc = status >= 2 and c.threatAggro or status == 1 and c.threatWarning or c.threatSafe
+        r, g, b = tc[1], tc[2], tc[3]
+    else
+        r, g, b = GP.PickColor(UnitIsEnemy("player", o.unit), c.hostile, c.neutral)
     end
-    local isEnemy = UnitIsEnemy("player", o.unit)
-    local r, g, b = GP.PickColor(isEnemy, c.hostile, c.neutral)
+    local tapped = UnitIsTapDenied(o.unit)
+    if type(tapped) ~= "nil" then
+        r, g, b = GP.PickColor(tapped, c.tapped, { r, g, b })
+    end
     o.health:GetStatusBarTexture():SetVertexColor(r, g, b)
 end
 GP.UpdateHealthColor = UpdateHealthColor
@@ -327,6 +330,7 @@ GP.On("PLAYER_TARGET_CHANGED", function() GP.UpdateTarget() end)
 GP.On("UNIT_HEALTH", forPlate(GP.UpdateHealth))
 GP.On("UNIT_MAXHEALTH", forPlate(GP.UpdateHealth))
 GP.On("UNIT_FACTION", forPlate(UpdateHealthColor))
+GP.On("UNIT_FLAGS", forPlate(UpdateHealthColor))
 GP.On("UNIT_THREAT_LIST_UPDATE", forPlate(UpdateHealthColor))
 GP.On("UNIT_THREAT_SITUATION_UPDATE", function()
     -- Fires for "player" when your threat changes anywhere: recolour all plates.

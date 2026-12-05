@@ -128,6 +128,8 @@ local TIPS = {
     ["color:notKickable"] = { "Cast box: this cast can't be interrupted.", { "cast" } },
     ["color:hostile"]     = { "Health box: enemy (not fighting you, or threat colours off).", { "health" } },
     ["color:neutral"]     = { "Health box: neutral mob.", { "health" } },
+    ["color:tapped"]      = { "Health box: mob already claimed by a player outside your group (you won't get credit).", { "health" } },
+    showMinimapButton  = { "Button on the minimap edge. Left-click: options. Right-click: log. Drag to move.", {} },
     ["color:threatSafe"]    = { "Health box: fighting, but you don't have its attention.", { "health" } },
     ["color:threatWarning"] = { "Health box: you're close to pulling it onto you.", { "health" } },
     ["color:threatAggro"]   = { "Health box: it's attacking you.", { "health" } },
@@ -301,7 +303,7 @@ local pct = function(v) return math.floor(v * 100 + 0.5) .. "%" end
 local num = function(v) return tostring(v) end
 
 local function BuildOptions()
-    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 900, 660, 550)
+    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 900, 690, 550)
     options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.\nHover an option to see what it changes.")
     MakeButton(options, "Save list", 12, SaveList)
     MakeButton(options, "Close", 128, function() options:Hide() end)
@@ -348,6 +350,7 @@ local function BuildOptions()
     check("Kill-order markers (only you see them)", "showListMarkers", function() GP.RematchAll() end)
     check("Hide Blizzard plate (/reload to undo)", "hideBlizzardPlate")
     check("Debug log to chat", "debugToChat")
+    check("Minimap button", "showMinimapButton", function() GP.UpdateMinimapButton() end)
 
     -- Column 3: threat, kick announce, colours
     x, y = 640, -70
@@ -365,6 +368,7 @@ local function BuildOptions()
         { "Cast: can't kick", "notKickable" },
         { "Health: enemy", "hostile" },
         { "Health: neutral", "neutral" },
+        { "Health: claimed by others", "tapped" },
         { "Threat: safe", "threatSafe" },
         { "Threat: close to pulling", "threatWarning" },
         { "Threat: attacking you", "threatAggro" },

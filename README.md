@@ -37,6 +37,7 @@ It hides Blizzard's plate art and draws simple flat boxes instead. Clicking a pl
 
 | Command | What it does |
 |---|---|
+| Minimap button | Left-click: options. Right-click: log. Drag to move. Also in the Addon Compartment |
 | `/gp` | Opens options: kill list, opacity, sizes, tick boxes. Hover an option for a sketch of what it changes |
 | `/gp log` | Opens the log window |
 | `/gp debug` | Prints log lines to chat as they happen (on/off) |
