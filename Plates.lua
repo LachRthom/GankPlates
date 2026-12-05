@@ -10,14 +10,14 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 ---------------------------------------------------------------------------
 -- Kill list matching
 ---------------------------------------------------------------------------
+-- Rebuilds name/ID matching from the active kill list (zone list or Everywhere).
 function GP.RebuildLookup()
     wipe(GP.listLookup)
-    for i, entry in ipairs(GP.db.mobList) do
-        local id = tonumber(entry)
-        if id then
-            GP.listLookup[id] = GP.listLookup[id] or i
-        else
-            local key = entry:lower()
+    GP.activeEntries = GP.ActiveList()
+    for i, e in ipairs(GP.activeEntries) do
+        if e.id then GP.listLookup[e.id] = GP.listLookup[e.id] or i end
+        if e.name then
+            local key = e.name:lower()
             GP.listLookup[key] = GP.listLookup[key] or i
         end
     end
@@ -141,9 +141,20 @@ local function HideBlizzard(plate)
             GP.Log("WARN", "plate:noBlizzardUnitFrame")
             return
         end
-        -- Set once when the plate appears. (0.2-0.4 also hooked Blizzard's
-        -- SetAlpha to re-hide it; removed in 0.5 as the likely error source.)
         uf:SetAlpha(0)
+        if not uf.GankPlatesHooked then
+            uf.GankPlatesHooked = true
+            -- Blizzard sets it visible again on some updates: put it straight back.
+            -- (Removed in 0.5.0, restored in 0.6.1: without it Blizzard's plate shows through.)
+            hooksecurefunc(uf, "SetAlpha", function(self, a)
+                if self.GankPlatesLock or not GP.db.hideBlizzardPlate then return end
+                if GP.IsSecret(a) or a > 0 then
+                    self.GankPlatesLock = true
+                    self:SetAlpha(0)
+                    self.GankPlatesLock = false
+                end
+            end)
+        end
     end)
 end
 
@@ -297,6 +308,7 @@ local function OnPlateAdded(unit)
 
     o.listIndex = GP.MatchList(unit, name)
     GP.UpdateListVisuals(o)
+    GP.Safe("recordMob", GP.RecordMob, unit, name)
     GP.Safe("health", GP.UpdateHealth, o)
     GP.Safe("healthColor", UpdateHealthColor, o)
     GP.Safe("raidIcon", GP.UpdateRaidIcon, o)

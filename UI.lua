@@ -129,6 +129,7 @@ local TIPS = {
     ["color:hostile"]     = { "Health box: enemy (not fighting you, or threat colours off).", { "health" } },
     ["color:neutral"]     = { "Health box: neutral mob.", { "health" } },
     ["color:tapped"]      = { "Health box: mob already claimed by a player outside your group (you won't get credit).", { "health" } },
+    recordMobs         = { "Saves every enemy you see under the current dungeon or zone, so you can build kill lists from them in Zone lists.", {} },
     showMinimapButton  = { "Button on the minimap edge. Left-click: options. Right-click: log. Drag to move.", {} },
     ["color:threatSafe"]    = { "Health box: fighting, but you don't have its attention.", { "health" } },
     ["color:threatWarning"] = { "Health box: you're close to pulling it onto you.", { "health" } },
@@ -292,9 +293,7 @@ local function SaveList()
         if entry ~= "" then table.insert(list, entry) end
     end
     GP.db.mobList = list
-    GP.RebuildLookup()
-    GP.RematchAll()
-    GP.UpdateMacro()
+    GP.ListChanged()
     GP.Log("INFO", "list:saved", #list .. " mobs")
     GP.Say("saved " .. #list .. " mobs" .. (InCombatLockdown() and " (macro updates after combat)" or ""))
 end
@@ -304,9 +303,10 @@ local num = function(v) return tostring(v) end
 
 local function BuildOptions()
     options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 900, 690, 550)
-    options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.\nHover an option to see what it changes.")
+    options.help:SetText("Everywhere list: used where the zone has no kill list.\nOne mob per line, first kill at the top. Hover options for help.")
     MakeButton(options, "Save list", 12, SaveList)
-    MakeButton(options, "Close", 128, function() options:Hide() end)
+    MakeButton(options, "Zone lists", 128, function() GP.ToggleZoneWindow() end)
+    MakeButton(options, "Close", 244, function() options:Hide() end)
 
     local x, y = 360, -70
     local layout = function() GP.ApplyLayoutAll() end
@@ -357,6 +357,7 @@ local function BuildOptions()
     header("Combat")
     check("Threat colours on health box", "useThreatColors", colours)
     check("Announce kicks in my chat", "announceKicks")
+    check("Record mobs I see (zone lists)", "recordMobs")
     y = y - 8
     header("Colours (click to change)")
     local swatches = {

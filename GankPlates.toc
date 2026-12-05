@@ -2,7 +2,7 @@
 ## Title: GankPlates
 ## Notes: Clear names, clear casts, kick tracking and auto markers for a kill list.
 ## Author: Lachlan
-## Version: 0.5.1
+## Version: 0.6.1
 ## IconTexture: Interface\Icons\Ability_Kick
 ## AddonCompartmentFunc: GankPlates_OnCompartmentClick
 ## SavedVariables: GankPlatesDB, GankPlatesLog
@@ -11,6 +11,8 @@ Core.lua
 Plates.lua
 CastBar.lua
 Combo.lua
+Zones.lua
 Markers.lua
 UI.lua
+ZoneUI.lua
 Minimap.lua

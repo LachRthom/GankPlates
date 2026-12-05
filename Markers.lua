@@ -4,8 +4,8 @@
 -- SetRaidTarget is forbidden), so this replaces auto marking.
 local ADDON, GP = ...
 
--- Shows the marker for this plate's kill-list position (Skull for #1, Cross for #2...).
--- Lists longer than the marker list fall back to the number.
+-- Shows the icon chosen for this mob's kill-list entry. Entries set to
+-- "number only" (or with no icon) show their kill-order number instead.
 function GP.UpdateListMarker(o)
     local idx = o.listIndex
     if not idx or not GP.db.showListMarkers then
@@ -13,8 +13,9 @@ function GP.UpdateListMarker(o)
         o.prio:SetText(idx and GP.db.showListMarkers == false and idx or "")
         return
     end
-    local marker = GP.db.markers[idx]
-    if marker then
+    local entry = GP.activeEntries[idx]
+    local marker = entry and entry.marker
+    if marker and marker > 0 then
         SetRaidTargetIconTexture(o.mark, marker)
         o.mark:Show()
         o.prio:SetText("")
@@ -39,10 +40,10 @@ function GP.UpdateMacro()
     end
     macroPending = false
     local lines = {}
-    for i = #GP.db.mobList, 1, -1 do
-        local entry = GP.db.mobList[i]
-        if not tonumber(entry) then
-            table.insert(lines, "/targetexact " .. entry)
+    local list = GP.activeEntries or {}
+    for i = #list, 1, -1 do
+        if list[i].name then
+            table.insert(lines, "/targetexact " .. list[i].name)
         end
     end
     local body = table.concat(lines, "\n")

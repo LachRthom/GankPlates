@@ -1,6 +1,6 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.5.1"
+GP.version = "0.6.1"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
@@ -24,6 +24,8 @@ local defaults = {
     useThreatColors = true,       -- colour health boxes by your threat
     announceKicks = true,         -- print "Kicked: <mob> by <name>" in your chat (only you see it)
     showMinimapButton = true,
+    recordMobs = true,            -- record enemies you see, per dungeon/zone, for the Zone lists window
+    zones = {},                   -- per dungeon/zone: seen mobs and kill list
     minimapAngle = 225,           -- position around the minimap edge, in degrees
     colors = {},                  -- colours you changed in /gp (overrides the defaults below)
     debugToChat = false,
@@ -212,6 +214,8 @@ SlashCmdList.GANKPLATES = function(input)
     local cmd, arg = (input or ""):lower():match("^(%S*)%s*(.-)$")
     if cmd == "" then
         GP.ToggleOptions()
+    elseif cmd == "zones" then
+        GP.ToggleZoneWindow()
     elseif cmd == "log" then
         GP.ToggleLog()
     elseif cmd == "debug" then
@@ -229,6 +233,6 @@ SlashCmdList.GANKPLATES = function(input)
         GP.RematchAll()
         say("kill-order markers: " .. (GP.db.showListMarkers and "ON" or "OFF"))
     else
-        say("commands: /gp (mob list), /gp log, /gp debug, /gp clearlog, /gp mark on|off")
+        say("commands: /gp (options), /gp zones (zone lists), /gp log, /gp debug, /gp clearlog, /gp mark on|off")
     end
 end

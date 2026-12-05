@@ -47,7 +47,9 @@ local function Create()
     border:SetPoint("TOPLEFT")
 
     button:SetScript("OnClick", function(_, mouse)
-        if mouse == "RightButton" then GP.ToggleLog() else GP.ToggleOptions() end
+        if mouse == "RightButton" then GP.ToggleLog()
+        elseif IsShiftKeyDown() then GP.ToggleZoneWindow()
+        else GP.ToggleOptions() end
     end)
     button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", OnDragUpdate) end)
     button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
@@ -55,6 +57,7 @@ local function Create()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("GankPlates " .. GP.version)
         GameTooltip:AddLine("Left-click: options", 1, 1, 1)
+        GameTooltip:AddLine("Shift-click: zone lists", 1, 1, 1)
         GameTooltip:AddLine("Right-click: log", 1, 1, 1)
         GameTooltip:AddLine("Drag: move", 1, 1, 1)
         GameTooltip:Show()
