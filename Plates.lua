@@ -252,6 +252,7 @@ local function OnPlateAdded(unit)
 
     local o = GetOverlay(plate)
     o.unit = unit
+    GP.ClearAuraCache(unit) -- plate tokens are reused: never show the last mob's auras
     o.isTarget = nil
     GP.plates[unit] = o
     HideBlizzard(plate)
@@ -272,6 +273,7 @@ local function OnPlateRemoved(unit)
     local o = GP.plates[unit]
     if not o then return end
     GP.plates[unit] = nil
+    GP.ClearAuraCache(unit)
     GP.CastStop(o)
     o.unit = nil
     o.isTarget = nil

@@ -1,8 +1,8 @@
 -- Auras: status icons with countdown timers on enemy plates.
 -- Shows crowd control on the mob (stuns, fears... from anyone) first, then your
--- own debuffs (DoTs, poisons). Uses the modern aura functions Plater uses on this
--- client: C_UnitAuras.GetUnitAuras with "HARMFUL|CROWD_CONTROL" / "HARMFUL|PLAYER",
--- and C_UnitAuras.GetAuraDuration for the timer (works even when values are hidden).
+-- own debuffs (DoTs, poisons). Reads auras the way Plater does on this client
+-- (see the cache section below) and uses C_UnitAuras.GetAuraDuration for the
+-- timer, which works even when the values are hidden.
 local ADDON, GP = ...
 
 local MAX_ICONS = 12
@@ -60,37 +60,101 @@ local function HideAll(o)
     for _, f in ipairs(o.auras.icons) do f:Hide() end
 end
 
--- Collects auras for one filter, skipping ones already in the list.
-local function Collect(unit, filter, list, seen, max)
-    if #list >= max then return end
-    local ok, auras = pcall(C_UnitAuras.GetUnitAuras, unit, filter, max)
-    if not ok or type(auras) ~= "table" then
-        GP.Log("WARN", "aura:readFailed:" .. filter, not ok and auras or nil)
+---------------------------------------------------------------------------
+-- Aura cache per plate unit, kept the way Plater does it on this client:
+-- 0.7.0 called C_UnitAuras.GetUnitAuras, which Forever blocks for addons
+-- ("Auras cannot be accessed when secret while tainted"). Instead:
+--  * UNIT_AURA hands us added auras directly (no read call needed),
+--  * removed/updated auras are tracked by their ID,
+--  * a full scan reads slot by slot (GetAuraSlots + GetAuraDataBySlot),
+--  * CC vs your own debuffs is sorted with IsAuraFilteredOutByInstanceID.
+---------------------------------------------------------------------------
+local cache = {} -- unit -> { [auraInstanceID] = aura data }
+
+local function UsableID(id)
+    return type(id) == "number" and not GP.IsSecret(id)
+end
+
+-- True if the aura matches the filter (e.g. "HARMFUL|PLAYER").
+-- Hidden answer = treat as matching, so it still shows.
+local function Matches(unit, id, filter)
+    if not C_UnitAuras.IsAuraFilteredOutByInstanceID then return true end
+    local ok, out = pcall(C_UnitAuras.IsAuraFilteredOutByInstanceID, unit, id, filter)
+    if not ok then
+        GP.Log("WARN", "aura:filterFailed:" .. filter, out)
+        return true
+    end
+    GP.Probe("auraFilter", out)
+    if GP.IsSecret(out) then return true end
+    return not out
+end
+
+local function FullScan(unit)
+    local list = {}
+    cache[unit] = list
+    if not (C_UnitAuras.GetAuraSlots and C_UnitAuras.GetAuraDataBySlot) then
+        GP.Log("WARN", "aura:noSlotFunctions")
         return
     end
-    for _, a in ipairs(auras) do
-        if #list >= max then return end
-        local id = a.auraInstanceID
-        local key = (type(id) == "number" and not GP.IsSecret(id)) and id or nil
-        if not key or not seen[key] then
-            if key then seen[key] = true end
-            table.insert(list, a)
+    local ok, err = pcall(function()
+        local token
+        repeat
+            local slots = { C_UnitAuras.GetAuraSlots(unit, "HARMFUL", 40, token) }
+            token = slots[1]
+            for i = 2, #slots do
+                local aura = C_UnitAuras.GetAuraDataBySlot(unit, slots[i])
+                if aura and UsableID(aura.auraInstanceID) then
+                    list[aura.auraInstanceID] = aura
+                end
+            end
+        until token == nil
+    end)
+    if not ok then GP.Log("WARN", "aura:slotScanFailed", err) end
+end
+
+local function OnAuraEvent(unit, info)
+    if not cache[unit] or not info or info.isFullUpdate then
+        FullScan(unit)
+        return
+    end
+    local list = cache[unit]
+    for _, aura in ipairs(info.addedAuras or {}) do
+        local id = aura.auraInstanceID
+        if UsableID(id) and Matches(unit, id, "HARMFUL") then list[id] = aura end
+    end
+    for _, id in ipairs(info.updatedAuraInstanceIDs or {}) do
+        if UsableID(id) and list[id] and C_UnitAuras.GetAuraDataByAuraInstanceID then
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, unit, id)
+            if ok and aura then list[id] = aura end
         end
+    end
+    for _, id in ipairs(info.removedAuraInstanceIDs or {}) do
+        if UsableID(id) then list[id] = nil end
     end
 end
 
 function GP.UpdateAuras(o)
     local db = GP.db
-    if not o.unit or not db.showAuras or (db.auraOnlyTarget and not o.isTarget)
-        or not (C_UnitAuras and C_UnitAuras.GetUnitAuras) then
+    if not o.unit or not db.showAuras or (db.auraOnlyTarget and not o.isTarget) or not C_UnitAuras then
         HideAll(o)
         return
     end
+    local unit = o.unit
+    if not cache[unit] then FullScan(unit) end
 
+    -- Crowd control first, then your own debuffs.
     local max = math.min(db.auraMax, MAX_ICONS)
-    local list, seen = {}, {}
-    if db.auraCC then Collect(o.unit, "HARMFUL|CROWD_CONTROL", list, seen, max) end
-    if db.auraMine then Collect(o.unit, "HARMFUL|PLAYER", list, seen, max) end
+    local cc, mine = {}, {}
+    for id, aura in pairs(cache[unit]) do
+        if db.auraCC and Matches(unit, id, "HARMFUL|CROWD_CONTROL") then
+            table.insert(cc, aura)
+        elseif db.auraMine and Matches(unit, id, "HARMFUL|PLAYER") then
+            table.insert(mine, aura)
+        end
+    end
+    local list = {}
+    for _, a in ipairs(cc) do if #list < max then table.insert(list, a) end end
+    for _, a in ipairs(mine) do if #list < max then table.insert(list, a) end end
 
     for i, a in ipairs(list) do
         local f = o.auras.icons[i]
@@ -103,8 +167,9 @@ function GP.UpdateAuras(o)
 
         -- Timer: the game's duration object drives the swipe and the seconds.
         local duration
-        if C_UnitAuras.GetAuraDuration and type(a.auraInstanceID) ~= "nil" then
-            duration = C_UnitAuras.GetAuraDuration(o.unit, a.auraInstanceID)
+        if C_UnitAuras.GetAuraDuration then
+            local ok, d = pcall(C_UnitAuras.GetAuraDuration, unit, a.auraInstanceID)
+            if ok then duration = d else GP.Log("WARN", "aura:durationFailed", d) end
         end
         GP.Probe("auraDuration", duration)
         if type(duration) ~= "nil" and f.cd.SetCooldownFromDurationObject then
@@ -130,7 +195,14 @@ function GP.UpdateAurasAll()
     for _, o in pairs(GP.plates) do GP.Safe("auras", GP.UpdateAuras, o) end
 end
 
-GP.On("UNIT_AURA", function(unit)
+-- Plate removed or reused: start fresh next time.
+function GP.ClearAuraCache(unit)
+    cache[unit] = nil
+end
+
+GP.On("UNIT_AURA", function(unit, info)
     local o = GP.plates[unit]
-    if o then GP.UpdateAuras(o) end
+    if not o then return end
+    GP.Safe("auraEvent", OnAuraEvent, unit, info)
+    GP.UpdateAuras(o)
 end)

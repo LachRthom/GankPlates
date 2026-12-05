@@ -2,7 +2,7 @@
 ## Title: GankPlates
 ## Notes: Simple enemy plates for kicking: clear casts, Kick tracking, status timers, combo points, threat.
 ## Author: Lachlan
-## Version: 0.7.0
+## Version: 0.7.1
 ## IconTexture: Interface\Icons\Ability_Kick
 ## AddonCompartmentFunc: GankPlates_OnCompartmentClick
 ## SavedVariables: GankPlatesDB, GankPlatesLog
