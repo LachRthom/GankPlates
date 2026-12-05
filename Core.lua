@@ -1,6 +1,6 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.7.1"
+GP.version = "0.7.2"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
