@@ -1,6 +1,6 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.7.2"
+GP.version = "0.7.3"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
@@ -19,12 +19,9 @@ local defaults = {
     keepCastersBright = false,    -- casting mobs never dimmed
     useThreatColors = true,       -- colour health boxes by your threat
     showComboPoints = true,       -- combo point pips under your target's health box
-    showAuras = true,             -- status icons with timers
-    auraMine = true,              -- your debuffs (DoTs, poisons...)
-    auraCC = true,                -- crowd control on the mob (stuns, fears...), from anyone
-    auraOnlyTarget = false,       -- status icons on your target only
-    auraSize = 18,
-    auraMax = 6,
+    showAuras = true,             -- Blizzard's debuff icons (with timers) on our plates
+    auraOnlyTarget = false,       -- debuff icons on your target only
+    auraScale = 1,                -- size of the debuff icons
     showMinimapButton = true,
     minimapAngle = 225,           -- position around the minimap edge, in degrees
     colors = {},                  -- colours you changed in /gp (overrides the defaults below)
@@ -35,7 +32,7 @@ local defaults = {
 -- Cleared on load so the saved file stays tidy.
 local removedSettings = {
     "mobList", "markers", "showListMarkers", "listAlpha", "announceKicks", "recordMobs", "zones",
-    "keepListBright", "autoMark", "hideBlizzardName", "hideBlizzardCastBar", "castBarWidth", "castBarHeight",
+    "keepListBright", "autoMark", "auraMine", "auraCC", "auraSize", "auraMax", "hideBlizzardName", "hideBlizzardCastBar", "castBarWidth", "castBarHeight",
 }
 
 -- Colours (r, g, b). Changed in /gp, saved in GankPlatesDB.colors.

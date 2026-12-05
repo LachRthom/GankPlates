@@ -73,7 +73,7 @@ function GP.BottomItemHeight(o)
         return (o.isTarget and GP.db.targetNameFontSize or GP.db.nameFontSize) + 2
     end
     if GP.db.showAuras then
-        return GP.db.auraSize + 2 -- status icons row
+        return GP.AuraRowHeight() + 2 -- debuff icon row
     end
     return 0
 end

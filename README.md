@@ -9,7 +9,7 @@ Everything here works inside dungeons. Features that WoW Forever blocks in dunge
 ## Features
 
 - **Simple plates**: flat health box with health %, name above or below.
-- **Status icons**: crowd control on the mob (from anyone) and your own debuffs (DoTs, poisons), with countdown timers. On the opposite side of the health box from the name.
+- **Debuff icons**: Blizzard's own nameplate debuff icons (with timers) moved onto these plates, on the opposite side of the health box from the name. Blizzard chooses which debuffs show (normally yours plus crowd control); WoW Forever blocks addons from reading enemy auras in combat, so this is the same route Plater uses.
 - **Cast box**: spell name left, time left right, coloured by kick state (see below). Shows "INTERRUPTED" when a cast is stopped.
 - **Kick icon**: small Kick icon with a cooldown swipe next to the cast box while Kick is on cooldown.
 - **Combo points**: pips under your target's health box, shown once you have points.

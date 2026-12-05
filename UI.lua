@@ -125,13 +125,10 @@ local TIPS = {
     nameFontSize       = { "Name text size on plates that aren't your target.", { "otherName" } },
     targetNameFontSize = { "Name text size on your target.", { "name" } },
     castFontSize       = { "Spell name and time-left text in the cast box.", { "cast" } },
-    auraSize           = { "Size of the status icons. Their timer text scales with them.", { "auras" } },
-    auraMax            = { "Most status icons shown on one plate.", { "auras" } },
-    nameBelow          = { "Off: name above the health box, status icons below.\nOn: name below, status icons above.", { "name", "auras" } },
-    showAuras          = { "Status icons with countdown timers on enemy plates.", { "auras" } },
-    auraCC             = { "Crowd control on the mob (stuns, fears, incapacitates) from anyone. Shown first.", { "auras" } },
-    auraMine           = { "Your own debuffs on the mob: DoTs, poisons, bleeds.", { "auras" } },
-    auraOnlyTarget     = { "Status icons only on your current target, to keep other plates clean.", { "auras" } },
+    auraScale          = { "Size of the debuff icons and their timers.", { "auras" } },
+    nameBelow          = { "Off: name above the health box, debuff icons below.\nOn: name below, debuff icons above.", { "name", "auras" } },
+    showAuras          = { "Blizzard's debuff icons with timers, moved onto these plates. Blizzard picks which debuffs (normally yours plus crowd control). Forever blocks addons from reading auras in combat.", { "auras" } },
+    auraOnlyTarget     = { "Debuff icons only on your current target, to keep other plates clean.", { "auras" } },
     dimOnlyWithTarget  = { "On: nothing fades until you have a target. Off: plates fade even with no target.", { "other" } },
     keepCastersBright  = { "Mobs that are casting never fade, so you don't miss a kick.", { "other" } },
     showComboPoints    = { "Combo point pips under your target's health box. Shown once you have points.", { "combo" } },
@@ -340,8 +337,7 @@ local function BuildOptions()
     slider("Name size", "nameFontSize", 8, 24, 1, num, layout)
     slider("Target name size", "targetNameFontSize", 8, 28, 1, num, layout)
     slider("Cast text size", "castFontSize", 8, 20, 1, num, layout)
-    slider("Status icon size", "auraSize", 10, 32, 1, num, auras)
-    slider("Status icons per plate", "auraMax", 1, 12, 1, num, auras)
+    slider("Debuff icon size", "auraScale", 0.5, 2, 0.05, pct, auras)
     y = y + 4
     check("Only dim when I have a target", "dimOnlyWithTarget", target)
     check("Never dim casting mobs", "keepCastersBright", target)
@@ -354,10 +350,8 @@ local function BuildOptions()
     header("Layout")
     check("Name below health box (status icons above)", "nameBelow", auras)
     y = y - 6
-    header("Status icons (with timers)")
-    check("Show status icons", "showAuras", auras)
-    check("Crowd control (from anyone)", "auraCC", auras)
-    check("My debuffs (DoTs, poisons)", "auraMine", auras)
+    header("Debuff icons (with timers)")
+    check("Show debuff icons", "showAuras", auras)
     check("Only on my target", "auraOnlyTarget", auras)
     y = y - 6
     header("Combat")
