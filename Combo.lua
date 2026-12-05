@@ -35,7 +35,6 @@ local function ReadCombo()
         cp = UnitPower("player", Enum.PowerType.ComboPoints)
     end
     local max = UnitPowerMax("player", Enum.PowerType.ComboPoints)
-    GP.Probe("comboPoints", cp)
     if GP.IsSecret(max) or type(max) ~= "number" or max < 1 then max = 5 end
     return cp, math.min(max, MAX_PIPS)
 end

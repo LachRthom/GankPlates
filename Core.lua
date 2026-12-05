@@ -1,6 +1,6 @@
 -- Core: settings, logging, safe wrappers, event routing, slash commands.
 local ADDON, GP = ...
-GP.version = "0.4.0"
+GP.version = "0.5.0"
 
 -- Default settings. Saved per account in GankPlatesDB.
 local defaults = {
@@ -16,10 +16,14 @@ local defaults = {
     nameFontSize = 11,
     targetNameFontSize = 13,
     castFontSize = 10,
-    nonTargetAlpha = 0.5,         -- opacity of plates that aren't your target
+    nonTargetAlpha = 0.5,         -- opacity of normal mobs that aren't your target
+    listAlpha = 1,                -- opacity of kill-list mobs that aren't your target
+    targetAlpha = 1,              -- opacity of your target
     dimOnlyWithTarget = true,     -- no target = nothing dimmed
-    keepListBright = true,        -- kill-list mobs never dimmed
     keepCastersBright = false,    -- casting mobs never dimmed
+    useThreatColors = true,       -- colour health boxes by your threat
+    announceKicks = true,         -- print "Kicked: <mob> by <name>" in your chat (only you see it)
+    colors = {},                  -- colours you changed in /gp (overrides the defaults below)
     debugToChat = false,
 }
 
@@ -28,6 +32,9 @@ GP.colors = {
     kickable    = { 1.00, 0.82, 0.00 }, -- yellow: can kick
     important   = { 1.00, 0.15, 0.15 }, -- red: list mob or Blizzard "important" cast
     hostile     = { 0.85, 0.20, 0.20 }, -- health bar: enemy
+    threatSafe    = { 0.25, 0.60, 0.25 }, -- health bar: in combat, you don't have threat
+    threatWarning = { 1.00, 0.60, 0.00 }, -- health bar: you're close to pulling threat
+    threatAggro   = { 0.90, 0.10, 0.60 }, -- health bar: it's attacking you
     neutral     = { 0.85, 0.80, 0.20 }, -- health bar: neutral
     healthBg    = { 0.08, 0.08, 0.08 },
     kickCD      = { 0.60, 0.30, 0.90 }, -- purple: your kick is on cooldown
@@ -38,6 +45,10 @@ GP.colors = {
     listName    = { 1.00, 0.35, 0.35 },
     targetGlow  = { 1.00, 1.00, 1.00 },
 }
+
+-- Copy of the colours above, for "Reset colours".
+GP.colorDefaults = {}
+for k, c in pairs(GP.colors) do GP.colorDefaults[k] = { c[1], c[2], c[3] } end
 
 ---------------------------------------------------------------------------
 -- Hidden ("secret") value helpers. On the modern client some combat values
@@ -157,7 +168,25 @@ GP.On("ADDON_LOADED", function(name)
     table.insert(GankPlatesLog.lines, string.format("==== %s session start: GankPlates %s, client %s (%s), interface %s, class %s ====",
         date("%Y-%m-%d %H:%M:%S"), GP.version, tostring(version), tostring(build), tostring(interface), tostring(class)))
 
+    for k, c in pairs(GP.db.colors) do
+        if GP.colors[k] then GP.colors[k] = { c[1], c[2], c[3] } end
+    end
+
     for _, fn in ipairs(GP.initFns) do GP.Safe("init", fn) end
+end)
+
+-- Catch errors that happen outside our own wrappers (for example in Blizzard
+-- code, blamed on us) and put them in the log too. Every error is still passed
+-- on to the normal handler, so BugSack keeps working.
+GP.On("PLAYER_LOGIN", function()
+    local previous = geterrorhandler()
+    seterrorhandler(function(msg, ...)
+        if type(msg) == "string" and msg:find("GankPlates") then
+            local firstLine = msg:match("^[^\n]*") or "?"
+            GP.Log("ERROR", "uncaught:" .. firstLine, (msg:gsub("\n", " | ")) .. " | " .. (debugstack(3, 6, 0) or ""):gsub("\n", " | "))
+        end
+        return previous(msg, ...)
+    end)
 end)
 
 -- The game tells us when it blocked something our addon tried to do.

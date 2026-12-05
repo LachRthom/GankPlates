@@ -8,7 +8,10 @@ It hides Blizzard's plate art and draws simple flat boxes instead. Clicking a pl
 
 - **Simple plates**: flat health box with health %, name above.
 - **Clear names**: outlined name above the health box. Your target's name is bigger.
-- **Dimming**: plates that aren't your target fade to a set opacity (slider in `/gp`).
+- **Opacity**: separate sliders for normal mobs, kill-list mobs and your target.
+- **Threat colours**: health box shows your threat on mobs fighting you (safe / close to pulling / attacking you).
+- **Kick announce**: "KICKED by <name>" on the cast box, plus a line in your chat (only you see it).
+- **Colours**: every cast, health, threat and border colour can be changed in `/gp`.
 - **Target glow**: white border around your current target.
 - **Kill list**: list mobs get a red border, red name and their kill-order number.
 - **Kill-order markers**: list mobs show a marker left of the health box in kill order (#1 Skull, #2 Cross, #3 Square...). Drawn by the addon, so only you see them. WoW Forever blocks addons from placing real raid markers.
@@ -41,6 +44,9 @@ It hides Blizzard's plate art and draws simple flat boxes instead. Clicking a pl
 | `/gp mark on` / `/gp mark off` | Turns kill-order markers on or off |
 
 ## Logs
+
+- Easiest: `/reload`, then double-click `tools\Export-Log.bat` (in the addon folder). It saves `GankPlates-log.txt` to your Desktop, with errors at the top.
+- Errors anywhere in the game that mention GankPlates are caught into the log, not just the addon's own.
 
 - In game: `/gp log`. Click the text, Ctrl+A, Ctrl+C.
 - On disk: `WTF\Account\<ACCOUNT>\SavedVariables\GankPlates.lua`, written on `/reload` or logout.

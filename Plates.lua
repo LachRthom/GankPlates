@@ -141,19 +141,9 @@ local function HideBlizzard(plate)
             GP.Log("WARN", "plate:noBlizzardUnitFrame")
             return
         end
+        -- Set once when the plate appears. (0.2-0.4 also hooked Blizzard's
+        -- SetAlpha to re-hide it; removed in 0.5 as the likely error source.)
         uf:SetAlpha(0)
-        if not uf.GankPlatesHooked then
-            uf.GankPlatesHooked = true
-            -- If Blizzard sets it visible again, put it back to invisible.
-            hooksecurefunc(uf, "SetAlpha", function(self, a)
-                if self.GankPlatesLock or not GP.db.hideBlizzardPlate then return end
-                if GP.IsSecret(a) or a > 0 then
-                    self.GankPlatesLock = true
-                    self:SetAlpha(0)
-                    self.GankPlatesLock = false
-                end
-            end)
-        end
     end)
 end
 
@@ -163,7 +153,6 @@ end
 function GP.UpdateHealth(o)
     local unit = o.unit
     local hp, maxHp = UnitHealth(unit), UnitHealthMax(unit)
-    GP.Probe("health", hp)
     o.health:SetMinMaxValues(0, maxHp)
     o.health:SetValue(hp)
 
@@ -176,11 +165,36 @@ function GP.UpdateHealth(o)
     end
 end
 
+-- Threat colour if you're on its threat list, otherwise enemy/neutral colour.
+-- UnitThreatSituation: nil = not fighting you, 0 = safe, 1 = close to pulling,
+-- 2/3 = it's attacking you.
 local function UpdateHealthColor(o)
     local c = GP.colors
+    if GP.db.useThreatColors then
+        local status = UnitThreatSituation("player", o.unit)
+        GP.Probe("threat", status)
+        if type(status) == "number" and not GP.IsSecret(status) then
+            local tc = status >= 2 and c.threatAggro or status == 1 and c.threatWarning or c.threatSafe
+            o.health:GetStatusBarTexture():SetVertexColor(tc[1], tc[2], tc[3])
+            return
+        end
+    end
     local isEnemy = UnitIsEnemy("player", o.unit)
     local r, g, b = GP.PickColor(isEnemy, c.hostile, c.neutral)
     o.health:GetStatusBarTexture():SetVertexColor(r, g, b)
+end
+GP.UpdateHealthColor = UpdateHealthColor
+
+-- Re-applies colours after they're changed in /gp.
+function GP.RefreshColors()
+    local c = GP.colors
+    for _, o in pairs(GP.plates) do
+        GP.Safe("healthColor", UpdateHealthColor, o)
+        o.listBorder:SetBackdropBorderColor(c.listBorder[1], c.listBorder[2], c.listBorder[3], 1)
+        o.targetGlow:SetBackdropBorderColor(c.targetGlow[1], c.targetGlow[2], c.targetGlow[3], 1)
+        GP.UpdateListVisuals(o)
+        if o.cast.casting then GP.ColorCast(o) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -218,14 +232,21 @@ function GP.RematchAll()
     GP.UpdateTarget()
 end
 
--- Works out the opacity for one plate.
+-- Works out the opacity for one plate: target / kill list / normal sliders.
 function GP.UpdateAlpha(o, hasTarget)
     local db = GP.db
-    local bright = o.isTarget
-        or (db.dimOnlyWithTarget and not hasTarget)
-        or (db.keepListBright and o.listIndex)
-        or (db.keepCastersBright and o.cast and o.cast.casting)
-    o:SetAlpha(bright and 1 or db.nonTargetAlpha)
+    local alpha
+    if o.isTarget then
+        alpha = db.targetAlpha
+    elseif (db.dimOnlyWithTarget and not hasTarget)
+        or (db.keepCastersBright and o.cast and o.cast.casting) then
+        alpha = 1
+    elseif o.listIndex then
+        alpha = db.listAlpha
+    else
+        alpha = db.nonTargetAlpha
+    end
+    o:SetAlpha(alpha)
 end
 
 function GP.UpdateTarget()
@@ -306,6 +327,14 @@ GP.On("PLAYER_TARGET_CHANGED", function() GP.UpdateTarget() end)
 GP.On("UNIT_HEALTH", forPlate(GP.UpdateHealth))
 GP.On("UNIT_MAXHEALTH", forPlate(GP.UpdateHealth))
 GP.On("UNIT_FACTION", forPlate(UpdateHealthColor))
+GP.On("UNIT_THREAT_LIST_UPDATE", forPlate(UpdateHealthColor))
+GP.On("UNIT_THREAT_SITUATION_UPDATE", function()
+    -- Fires for "player" when your threat changes anywhere: recolour all plates.
+    for _, o in pairs(GP.plates) do GP.Safe("healthColor", UpdateHealthColor, o) end
+end)
+GP.On("PLAYER_REGEN_ENABLED", function()
+    for _, o in pairs(GP.plates) do GP.Safe("healthColor", UpdateHealthColor, o) end
+end)
 GP.On("RAID_TARGET_UPDATE", function()
     for _, o in pairs(GP.plates) do GP.Safe("raidIcon", GP.UpdateRaidIcon, o) end
 end)

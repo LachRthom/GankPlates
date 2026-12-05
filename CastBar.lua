@@ -209,18 +209,42 @@ function GP.CastStop(o)
 end
 
 -- Shows "INTERRUPTED" briefly, then hides.
-local function CastInterrupted(o)
+-- Turns the interrupter's GUID into a name: "You", a group member, or any player.
+-- Returns nil if the game hides who did it.
+local function InterrupterName(guid)
+    GP.Probe("interruptedBy", guid)
+    if type(guid) ~= "string" or GP.IsSecret(guid) then return nil end
+    if guid == UnitGUID("player") then return "You" end
+    local prefix, count = IsInRaid() and "raid" or "party", GetNumGroupMembers()
+    for i = 1, count do
+        local unit = prefix .. i
+        if UnitGUID(unit) == guid then return UnitName(unit) end
+    end
+    local ok, _, _, _, _, _, name = pcall(GetPlayerInfoByGUID, guid)
+    if ok and name then return name end
+    return nil
+end
+
+-- Shows "KICKED by <name>" (or "INTERRUPTED" if hidden) briefly, then hides.
+-- Event extras on the modern client: castID, spellID, interruptedBy (GUID).
+local function CastInterrupted(o, castID, spellID, interruptedBy)
     local bar = o.cast
     if not bar.casting then return end
+    local who = InterrupterName(interruptedBy)
     bar.casting = false
     bar.manual = nil
     bar.duration = nil
     bar.endTime = nil
     bar.time:SetText("")
-    bar.text:SetText("INTERRUPTED")
+    bar.text:SetText(who and ("KICKED by " .. who) or "INTERRUPTED")
     bar:GetStatusBarTexture():SetVertexColor(0.1, 0.9, 0.1)
+    if GP.db.announceKicks then
+        local mob = UnitName(o.unit)
+        if GP.IsSecret(mob) or type(mob) ~= "string" then mob = "mob" end
+        GP.Say("Kicked: " .. mob .. (who and (" by " .. who) or ""))
+    end
     local token = bar.token
-    C_Timer.After(0.6, function()
+    C_Timer.After(1.2, function()
         if bar.token == token and not bar.casting then bar:Hide() end
     end)
 end
@@ -261,7 +285,6 @@ local function ReadKick()
         GP.Log("WARN", "kick:noCooldownInfo", GP.db.kickSpellID)
         return
     end
-    GP.Probe("kickIsActive", info.isActive)
     local active = info.isActive
     if GP.IsSecret(active) then return end
     if active == nil then
@@ -290,7 +313,7 @@ end
 GP.On("SPELL_UPDATE_COOLDOWN", ReadKick)
 
 -- Finds Kick's spell ID by name, so a different ID on this client doesn't matter.
-local function DetectKick()
+local function DetectKick(quiet)
     local ok, info = pcall(C_Spell.GetSpellInfo, "Kick")
     if ok and info and info.spellID and not GP.IsSecret(info.spellID) then
         if GP.db.kickSpellID ~= info.spellID then
@@ -300,15 +323,16 @@ local function DetectKick()
     elseif GP.db.kickSpellID == 1766 then
         GP.db.kickSpellID = 1768 -- old default from 0.1/0.2
     end
-    if C_SpellBook and C_SpellBook.IsSpellKnown and not C_SpellBook.IsSpellKnown(GP.db.kickSpellID) then
+    -- At addon load the spellbook isn't ready yet, so only warn once it is.
+    if not quiet and C_SpellBook and C_SpellBook.IsSpellKnown and not C_SpellBook.IsSpellKnown(GP.db.kickSpellID) then
         GP.Log("WARN", "kick:spellNotKnown", GP.db.kickSpellID)
     end
 end
 
-GP.On("SPELLS_CHANGED", DetectKick)
+GP.On("SPELLS_CHANGED", function() DetectKick(false) end)
 
 GP.OnInit(function()
-    DetectKick()
+    DetectKick(true)
     -- Re-check range and kick state 5 times a second for bars that are casting.
     C_Timer.NewTicker(0.2, function()
         GP.Safe("ticker", function()

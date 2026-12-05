@@ -115,7 +115,25 @@ local HILITE = { 1, 0.82, 0 }
 
 -- What each option says and which sketch parts it lights up.
 local TIPS = {
-    nonTargetAlpha     = { "How see-through plates are when they aren't your target.", { "other" } },
+    nonTargetAlpha     = { "How see-through normal mobs are when they aren't your target.", { "other" }, "nonTargetAlpha" },
+    listAlpha          = { "How see-through kill-list mobs are when they aren't your target. 100% = never fade.", { "other" }, "listAlpha" },
+    targetAlpha        = { "How see-through your current target is.", { "name", "health", "cast", "target" } },
+    useThreatColors    = { "Health box colour shows your threat on mobs fighting you: safe, close to pulling, or attacking you. Off: enemy/neutral colour only.", { "health" } },
+    announceKicks      = { "Prints \"Kicked: <mob> by <name>\" in your chat when a cast is interrupted. Only you see it.", { "cast" } },
+    ["color:kickable"]    = { "Cast box: mob is casting and you can kick it.", { "cast" } },
+    ["color:important"]   = { "Cast box: kill-list mob, or a cast Blizzard marks as important.", { "cast" } },
+    ["color:kickCD"]      = { "Cast box: your Kick is on cooldown.", { "cast", "kick" } },
+    ["color:readyInTime"] = { "Cast box: Kick is on cooldown but will be back before the cast ends.", { "cast", "kick" } },
+    ["color:outOfRange"]  = { "Cast box: you're too far away to kick.", { "cast" } },
+    ["color:notKickable"] = { "Cast box: this cast can't be interrupted.", { "cast" } },
+    ["color:hostile"]     = { "Health box: enemy (not fighting you, or threat colours off).", { "health" } },
+    ["color:neutral"]     = { "Health box: neutral mob.", { "health" } },
+    ["color:threatSafe"]    = { "Health box: fighting, but you don't have its attention.", { "health" } },
+    ["color:threatWarning"] = { "Health box: you're close to pulling it onto you.", { "health" } },
+    ["color:threatAggro"]   = { "Health box: it's attacking you.", { "health" } },
+    ["color:listBorder"]  = { "Border around kill-list mobs.", { "health" } },
+    ["color:listName"]    = { "Name colour of kill-list mobs.", { "name" } },
+    ["color:targetGlow"]  = { "White box around your current target.", { "target" } },
     healthWidth        = { "Width of the health box. The cast box and combo row match it.", { "health", "cast", "combo" } },
     healthHeight       = { "Height of the health box. Also sizes the % text and markers.", { "health", "mark", "raid" } },
     castHeight         = { "Height of the cast box, spell icon and Kick icon.", { "cast", "icon", "kick" } },
@@ -123,7 +141,6 @@ local TIPS = {
     targetNameFontSize = { "Name text size on your target.", { "name" } },
     castFontSize       = { "Spell name and time-left text in the cast box.", { "cast" } },
     dimOnlyWithTarget  = { "On: nothing fades until you have a target. Off: plates fade even with no target.", { "other" } },
-    keepListBright     = { "Kill-list mobs never fade, even when they aren't your target.", { "other" } },
     keepCastersBright  = { "Mobs that are casting never fade, so you don't miss a kick.", { "other" } },
     showComboPoints    = { "Combo point pips under your target's health box. Shown once you have points.", { "combo" } },
     showListMarkers    = { "Kill-order marker left of list mobs: #1 Skull, #2 Cross... Only you see it.", { "mark" } },
@@ -201,8 +218,10 @@ local function ShowPreview(owner, label, key)
     end
     SetPartColor(p.otherName, (lit.other or lit.otherName) and HILITE or GREY)
     SetPartColor(p.otherHealth, lit.other and HILITE or GREY)
-    -- The other mob shows your current opacity, so the slider previews live.
-    p.other:SetAlpha(GP.db.nonTargetAlpha)
+    SetPartColor(p.target, lit.target and HILITE or { 1, 1, 1 })
+    -- The other mob shows the opacity this option sets, so sliders preview live.
+    preview.alphaKey = tip[3] or "nonTargetAlpha"
+    p.other:SetAlpha(GP.db[preview.alphaKey])
 
     preview.title:SetText(label)
     preview.desc:SetText(tip[1])
@@ -215,11 +234,47 @@ local function AttachTip(control, label, key)
     control:HookScript("OnEnter", function(self) GP.Safe("preview", ShowPreview, self, label, key) end)
     control:HookScript("OnLeave", function() if preview then preview:Hide() end end)
     -- Moving a slider updates the live opacity in the sketch.
-    if key == "nonTargetAlpha" then
+    if key == "nonTargetAlpha" or key == "listAlpha" then
         control:HookScript("OnValueChanged", function(self)
-            if preview and preview:IsShown() then preview.parts.other:SetAlpha(GP.db.nonTargetAlpha) end
+            if preview and preview:IsShown() then preview.parts.other:SetAlpha(GP.db[key]) end
         end)
     end
+end
+
+-- Colour square that opens Blizzard's colour picker.
+local function MakeSwatch(parent, x, y, label, colorKey)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(16, 16)
+    b:SetPoint("TOPLEFT", x, y)
+    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    b:SetBackdropBorderColor(0, 0, 0, 1)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.label:SetPoint("LEFT", b, "RIGHT", 6, 0)
+    b.label:SetText(label)
+    b.Refresh = function(self)
+        local c = GP.colors[colorKey]
+        self:SetBackdropColor(c[1], c[2], c[3], 1)
+    end
+    local function apply(r, g, bl)
+        GP.colors[colorKey] = { r, g, bl }
+        GP.db.colors[colorKey] = { r, g, bl }
+        b:Refresh()
+        GP.Safe("refreshColors", GP.RefreshColors)
+    end
+    b:SetScript("OnClick", function()
+        if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
+            GP.Log("WARN", "colorPicker:missing")
+            return
+        end
+        local c = GP.colors[colorKey]
+        local old = { c[1], c[2], c[3] }
+        ColorPickerFrame:SetupColorPickerAndShow({
+            r = c[1], g = c[2], b = c[3], hasOpacity = false,
+            swatchFunc = function() apply(ColorPickerFrame:GetColorRGB()) end,
+            cancelFunc = function() apply(old[1], old[2], old[3]) end,
+        })
+    end)
+    return b
 end
 
 ---------------------------------------------------------------------------
@@ -246,14 +301,15 @@ local pct = function(v) return math.floor(v * 100 + 0.5) .. "%" end
 local num = function(v) return tostring(v) end
 
 local function BuildOptions()
-    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 640, 590, 290)
-    options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.\nHover an option on the right to see what it changes.")
+    options = MakeWindow("GankPlatesOptions", "GankPlates " .. GP.version, 900, 660, 550)
+    options.help:SetText("Kill list: one mob per line, first kill at the top. Name or NPC ID.\nHover an option to see what it changes.")
     MakeButton(options, "Save list", 12, SaveList)
     MakeButton(options, "Close", 128, function() options:Hide() end)
 
     local x, y = 360, -70
     local layout = function() GP.ApplyLayoutAll() end
     local target = function() GP.UpdateTarget() end
+    local colours = function() GP.RefreshColors() end
     local function slider(label, key, ...)
         local c = MakeSlider(options, x, y, label, key, ...)
         AttachTip(c, label, key)
@@ -266,8 +322,19 @@ local function BuildOptions()
         table.insert(controls, c)
         y = y - 26
     end
+    local function header(text)
+        local h = options:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        h:SetPoint("TOPLEFT", x - 2, y)
+        h:SetText(text)
+        y = y - 20
+    end
 
-    slider("Non-target opacity", "nonTargetAlpha", 0.1, 1, 0.05, pct, target)
+    -- Column 2: opacity, sizes, tick boxes
+    header("Opacity and size")
+    y = y - 10
+    slider("Normal mob opacity", "nonTargetAlpha", 0.1, 1, 0.05, pct, target)
+    slider("Kill-list opacity", "listAlpha", 0.1, 1, 0.05, pct, target)
+    slider("Target opacity", "targetAlpha", 0.1, 1, 0.05, pct, target)
     slider("Health box width", "healthWidth", 80, 250, 5, num, layout)
     slider("Health box height", "healthHeight", 6, 30, 1, num, layout)
     slider("Cast box height", "castHeight", 8, 30, 1, num, layout)
@@ -276,12 +343,52 @@ local function BuildOptions()
     slider("Cast text size", "castFontSize", 8, 20, 1, num, layout)
     y = y + 6
     check("Only dim when I have a target", "dimOnlyWithTarget", target)
-    check("Never dim kill-list mobs", "keepListBright", target)
     check("Never dim casting mobs", "keepCastersBright", target)
     check("Combo points on target", "showComboPoints", target)
     check("Kill-order markers (only you see them)", "showListMarkers", function() GP.RematchAll() end)
     check("Hide Blizzard plate (/reload to undo)", "hideBlizzardPlate")
     check("Debug log to chat", "debugToChat")
+
+    -- Column 3: threat, kick announce, colours
+    x, y = 640, -70
+    header("Combat")
+    check("Threat colours on health box", "useThreatColors", colours)
+    check("Announce kicks in my chat", "announceKicks")
+    y = y - 8
+    header("Colours (click to change)")
+    local swatches = {
+        { "Cast: can kick", "kickable" },
+        { "Cast: kill list / important", "important" },
+        { "Cast: Kick on cooldown", "kickCD" },
+        { "Cast: Kick back in time", "readyInTime" },
+        { "Cast: out of range", "outOfRange" },
+        { "Cast: can't kick", "notKickable" },
+        { "Health: enemy", "hostile" },
+        { "Health: neutral", "neutral" },
+        { "Threat: safe", "threatSafe" },
+        { "Threat: close to pulling", "threatWarning" },
+        { "Threat: attacking you", "threatAggro" },
+        { "Kill-list border", "listBorder" },
+        { "Kill-list name", "listName" },
+        { "Target box", "targetGlow" },
+    }
+    for _, sw in ipairs(swatches) do
+        local b = MakeSwatch(options, x, y, sw[1], sw[2])
+        AttachTip(b, sw[1], "color:" .. sw[2])
+        table.insert(controls, b)
+        y = y - 22
+    end
+    y = y - 6
+    local reset = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+    reset:SetSize(130, 22)
+    reset:SetPoint("TOPLEFT", x, y)
+    reset:SetText("Reset colours")
+    reset:SetScript("OnClick", function()
+        wipe(GP.db.colors)
+        for k, c in pairs(GP.colorDefaults) do GP.colors[k] = { c[1], c[2], c[3] } end
+        for _, c in ipairs(controls) do c:Refresh() end
+        GP.Safe("refreshColors", GP.RefreshColors)
+    end)
 end
 
 function GP.ToggleOptions()
